@@ -304,7 +304,7 @@
             <button class="train-btn" data-train="steam"><span class="icon">🚂</span><span class="label">Parní</span></button>
             <button class="train-btn" data-train="diesel"><span class="icon">🚆</span><span class="label">Diesel</span></button>
         </div>
-        <div style="width: 56px;"></div>
+        <div class="hud-group" style="min-width:72px;"></div>
     </div>
 
     <div id="status-pill"><span id="status-icon">🚉</span><span id="status-text">Nástup!</span></div>
@@ -447,9 +447,9 @@
 
             var scene = new THREE.Scene();
             scene.background = new THREE.Color(0x6ec3ff);
-            scene.fog = new THREE.Fog(0x9bd6ff, 175, 520);
+            scene.fog = new THREE.Fog(0x9bd6ff, 210, 660);
 
-            var camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.5, 680);
+            var camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.5, 860);
 
             // Umírněné světlo, aby světlé plochy, město i koleje nebyly přepálené do bíla
             scene.add(new THREE.HemisphereLight(0xeef8ff, 0x3b6e2d, 0.58));
@@ -482,7 +482,7 @@
             addCloud(200, 92, -90, 2.0); addCloud(-190, 88, 110, 1.8);
             addCloud(40, 100, 170, 2.2); addCloud(190, 98, 150, 1.7);
 
-            // ---------- 3. TEXTURY (TRÁVA + ŠEDÝ ASFALT) & TERÉN ----------
+            // ---------- 3. TEXTURY (TRÁVA + ŠEDÝ ASFALT) & NEKONEČNÝ TERÉN ----------
             function createGrassTexture() {
                 var c = document.createElement('canvas'); c.width = 256; c.height = 256;
                 var ctx = c.getContext('2d');
@@ -496,23 +496,19 @@
                     ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
                 }
                 var t = new THREE.CanvasTexture(c);
-                t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(55, 55);
+                t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(60, 60);
                 return t;
             }
 
             function createAsphaltTexture(repeatX, repeatY) {
                 var c = document.createElement('canvas'); c.width = 256; c.height = 256;
                 var ctx = c.getContext('2d');
-                // Tmavší šedý základ asfaltu
-                ctx.fillStyle = '#3f4650';
-                ctx.fillRect(0, 0, 256, 256);
-                // Zrnitá struktura kameniva
+                ctx.fillStyle = '#3f4650'; ctx.fillRect(0, 0, 256, 256);
                 for (var i = 0; i < 6500; i++) {
                     var v = 42 + Math.floor(Math.random() * 48);
                     ctx.fillStyle = 'rgb(' + v + ',' + (v + 3) + ',' + (v + 7) + ')';
                     ctx.fillRect(Math.random() * 256, Math.random() * 256, Math.random() > 0.7 ? 2 : 1, Math.random() > 0.7 ? 2 : 1);
                 }
-                // Jemné tmavší fleky / opotřebení
                 for (var k = 0; k < 18; k++) {
                     ctx.fillStyle = 'rgba(20, 24, 28, 0.14)';
                     ctx.beginPath();
@@ -520,329 +516,52 @@
                     ctx.fill();
                 }
                 var t = new THREE.CanvasTexture(c);
-                t.wrapS = THREE.RepeatWrapping;
-                t.wrapT = THREE.RepeatWrapping;
+                t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
                 t.repeat.set(repeatX, repeatY);
                 return t;
             }
 
+            var grassTex = createGrassTexture();
+            var GROUND_SIZE = 1400;
             var ground = new THREE.Mesh(
-                new THREE.PlaneGeometry(1050, 1050),
-                new THREE.MeshLambertMaterial({ map: createGrassTexture() })
+                new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE),
+                new THREE.MeshLambertMaterial({ map: grassTex })
             );
             ground.rotation.x = -Math.PI / 2;
             ground.receiveShadow = true;
             scene.add(ground);
 
-            // Řeka vede údolím na VÝCHODNÍ straně – mimo město i všechna nádraží!
-            var waterMat = new THREE.MeshLambertMaterial({ color: 0x1d93d6 });
-            var riverPoints = [
-                new THREE.Vector3(-55, 0.08, -290),
-                new THREE.Vector3(-30, 0.08, -195),
-                new THREE.Vector3(-10, 0.08, -110),
-                new THREE.Vector3(5, 0.08, -15),
-                new THREE.Vector3(-18, 0.08, 85),
-                new THREE.Vector3(-38, 0.08, 185),
-                new THREE.Vector3(-45, 0.08, 300)
-            ];
-            var riverCurve = new THREE.CatmullRomCurve3(riverPoints);
-            for (var ri = 0; ri < 90; ri++) {
-                var rp = riverCurve.getPointAt(ri / 90);
-                var rt = riverCurve.getTangentAt(ri / 90);
-                var rm = new THREE.Mesh(new THREE.PlaneGeometry(22, 16), waterMat);
-                rm.rotation.x = -Math.PI / 2;
-                rm.rotation.z = -Math.atan2(rt.x, rt.z);
-                rm.position.set(rp.x, 0.08, rp.z);
-                scene.add(rm);
-            }
-            var lake = new THREE.Mesh(new THREE.CircleGeometry(38, 32), waterMat);
-            lake.rotation.x = -Math.PI / 2;
-            lake.position.set(112, 0.09, -86);
-            scene.add(lake);
-
-            // Vzdálené hory
-            function addMountain(x, z, r, h, snowy) {
-                var col = snowy ? 0x64748b : 0x3e7828;
-                var m = new THREE.Mesh(
-                    new THREE.ConeGeometry(r, h, 7),
-                    new THREE.MeshLambertMaterial({ color: col, flatShading: true })
-                );
-                m.position.set(x, h / 2 - 4, z);
-                scene.add(m);
-                if (snowy) {
-                    var cap = new THREE.Mesh(
-                        new THREE.ConeGeometry(r * 0.38, h * 0.36, 7),
-                        new THREE.MeshLambertMaterial({ color: 0xe2e8f0, flatShading: true })
-                    );
-                    cap.position.set(x, h * 0.8 - 4, z);
-                    scene.add(cap);
-                }
-            }
-            for (var mi = 0; mi < 18; mi++) {
-                var ma = (mi / 18) * Math.PI * 2;
-                var dist = 365 + (mi % 3) * 35;
-                addMountain(Math.cos(ma) * dist, Math.sin(ma) * dist, 70 + (mi % 4) * 18, 85 + (mi % 5) * 24, mi % 2 === 0);
-            }
-
-            // ---------- 4. 3D TRAŤ S KOPCI, KLESÁNÍM A MĚSTEM ----------
-            var trackPoints = [
-                new THREE.Vector3(-220, 0, -40),   // 0.00 - Město (rovina)
-                new THREE.Vector3(-175, 0, -135),  // 0.07 - Výjezd z města
-                new THREE.Vector3(-85, 8, -170),   // 0.14 - Stoupání do kopce
-                new THREE.Vector3(-10, 18, -110),  // 0.21 - Vyhlídkový vrchol / viadukt
-                new THREE.Vector3(65, 10, -155),   // 0.28 - Klesání k jezeru
-                new THREE.Vector3(175, 0, -145),   // 0.35 - Jezerní rovina
-                new THREE.Vector3(230, 0, -65),    // 0.42
-                new THREE.Vector3(185, 12, 15),    // 0.49 - Druhý kopec
-                new THREE.Vector3(235, 16, 105),   // 0.56 - Horská vyhlídka
-                new THREE.Vector3(155, 6, 175),    // 0.63 - Klesání dolů
-                new THREE.Vector3(65, 0, 145),     // 0.70 - Rovina Sluneční ves
-                new THREE.Vector3(-10, 0, 185),    // 0.77
-                new THREE.Vector3(-95, 7, 150),    // 0.84 - Mírné stoupání
-                new THREE.Vector3(-140, 0, 65),    // 0.91 - Sjezd zpět do města
-                new THREE.Vector3(-220, 0, 68)     // 0.97 - Vjezd do města (rovně skrz!)
-            ];
-            var trackCurve = new THREE.CatmullRomCurve3(trackPoints, true, 'catmullrom', 0.45);
-            var TRACK_LENGTH = trackCurve.getLength();
-            function getTrackPt(tNorm) {
-                var tClamped = ((tNorm % 1) + 1) % 1;
-                var p = trackCurve.getPointAt(tClamped);
-                if (p.y < 0) p.y = 0;
-                return p;
-            }
-
-
-            var numSegs = 720;
-            var balGeo = new THREE.BoxGeometry(5.6, 0.38, 3.0);
+            // Sdílené materiály a geometrie pro rychlé generování segmentů
+            var balGeo = new THREE.BoxGeometry(5.6, 0.38, 3.1);
             var slGeo = new THREE.BoxGeometry(4.5, 0.22, 0.52);
-            var rlGeo = new THREE.BoxGeometry(0.24, 0.3, 2.95);
+            var rlGeo = new THREE.BoxGeometry(0.24, 0.3, 3.05);
             var pierGeo = new THREE.BoxGeometry(2.6, 1.0, 2.6);
 
-            // Tmavší šedý štěrk, aby pěkně kontrastoval s kolejnicemi i s asfaltem
-            var balInst = new THREE.InstancedMesh(balGeo, new THREE.MeshLambertMaterial({ color: 0x5c6470 }), numSegs);
-            var slInst = new THREE.InstancedMesh(slGeo, new THREE.MeshLambertMaterial({ color: 0x5c3a1e }), numSegs);
-            var rlInst = new THREE.InstancedMesh(rlGeo, new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }), numSegs * 2);
+            var balMat = new THREE.MeshLambertMaterial({ color: 0x5c6470 });
+            var slMat = new THREE.MeshLambertMaterial({ color: 0x5c3a1e });
+            var rlMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
             var pierMat = new THREE.MeshLambertMaterial({ color: 0x7c8796 });
-
-            var pierPositions = [];
-            var dummy = new THREE.Object3D();
-            var lookTarget = new THREE.Vector3();
-            var upVec = new THREE.Vector3(0, 1, 0);
-            var sideVec = new THREE.Vector3();
-
-            for (var i = 0; i < numSegs; i++) {
-                var t = i / numSegs;
-                var pt = getTrackPt(t);
-                var tan = trackCurve.getTangentAt(t);
-
-                dummy.position.set(pt.x, pt.y + 0.16, pt.z);
-                lookTarget.set(pt.x + tan.x, pt.y + tan.y + 0.16, pt.z + tan.z);
-                dummy.up.copy(upVec);
-                dummy.lookAt(lookTarget);
-                dummy.updateMatrix();
-                balInst.setMatrixAt(i, dummy.matrix);
-
-                dummy.position.set(pt.x, pt.y + 0.38, pt.z);
-                lookTarget.set(pt.x + tan.x, pt.y + tan.y + 0.38, pt.z + tan.z);
-                dummy.lookAt(lookTarget);
-                dummy.updateMatrix();
-                slInst.setMatrixAt(i, dummy.matrix);
-
-                sideVec.crossVectors(upVec, tan).normalize();
-                dummy.position.set(pt.x - sideVec.x * 1.38, pt.y + 0.56, pt.z - sideVec.z * 1.38);
-                lookTarget.set(dummy.position.x + tan.x, dummy.position.y + tan.y, dummy.position.z + tan.z);
-                dummy.lookAt(lookTarget);
-                dummy.updateMatrix();
-                rlInst.setMatrixAt(i * 2, dummy.matrix);
-
-                dummy.position.set(pt.x + sideVec.x * 1.38, pt.y + 0.56, pt.z + sideVec.z * 1.38);
-                lookTarget.set(dummy.position.x + tan.x, dummy.position.y + tan.y, dummy.position.z + tan.z);
-                dummy.lookAt(lookTarget);
-                dummy.updateMatrix();
-                rlInst.setMatrixAt(i * 2 + 1, dummy.matrix);
-
-                if (i % 6 === 0 && pt.y > 1.2) {
-                    pierPositions.push(pt.clone());
-                }
-            }
-            balInst.frustumCulled = false;
-            slInst.frustumCulled = false;
-            rlInst.frustumCulled = false;
-            scene.add(balInst, slInst, rlInst);
-
-            if (pierPositions.length > 0) {
-                var pierInst = new THREE.InstancedMesh(pierGeo, pierMat, pierPositions.length);
-                pierPositions.forEach(function(pp, idx) {
-                    dummy.position.set(pp.x, pp.y / 2, pp.z);
-                    dummy.rotation.set(0, 0, 0);
-                    dummy.scale.set(1, pp.y, 1);
-                    dummy.updateMatrix();
-                    pierInst.setMatrixAt(idx, dummy.matrix);
-                });
-                pierInst.frustumCulled = false;
-                scene.add(pierInst);
-                dummy.scale.set(1, 1, 1);
-            }
-
-            function alignOnTrack(obj, tNorm, yOffset) {
-                var tClamped = ((tNorm % 1) + 1) % 1;
-                var pt = getTrackPt(tClamped);
-                var tan = trackCurve.getTangentAt(tClamped);
-                obj.position.set(pt.x, pt.y + yOffset, pt.z);
-                obj.up.copy(upVec);
-                lookTarget.set(pt.x + tan.x, pt.y + tan.y + yOffset, pt.z + tan.z);
-                obj.lookAt(lookTarget);
-            }
-
-            // ---------- 5. MĚSTO S TMAVĚ ŠEDÝM ASFALTEM ----------
-            var cityGroup = new THREE.Group();
-            var asphaltMat = new THREE.MeshLambertMaterial({ map: createAsphaltTexture(12, 16) });
-            var plaza = new THREE.Mesh(new THREE.PlaneGeometry(118, 165), asphaltMat);
-            plaza.rotation.x = -Math.PI / 2;
-            plaza.position.set(-216, 0.06, 14);
-            plaza.receiveShadow = true;
-            cityGroup.add(plaza);
-
-            // Chodníkové obrubníky podél koleje ve městě
-            var sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x7a838f });
-            [-206, -234].forEach(function(sx) {
-                var sw = new THREE.Mesh(new THREE.BoxGeometry(10, 0.24, 150), sidewalkMat);
-                sw.position.set(sx, 0.12, 14);
-                cityGroup.add(sw);
-            });
-
-            var bColors = [0xd6b98c, 0x9ab3c9, 0xc99ca7, 0x9ec4a3, 0xbec7d1, 0xd4b572, 0x8bb4d1];
+            var waterMat = new THREE.MeshLambertMaterial({ color: 0x1d93d6 });
+            var crossingRoadMat = new THREE.MeshLambertMaterial({ map: createAsphaltTexture(6, 1) });
+            var trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b3b1e });
+            var pineMat = new THREE.MeshLambertMaterial({ color: 0x166534, flatShading: true });
+            var leafMat = new THREE.MeshLambertMaterial({ color: 0x1f8a4c, flatShading: true });
             var winMat = new THREE.MeshBasicMaterial({ color: 0x1e3a5f });
             var roofMatDark = new THREE.MeshLambertMaterial({ color: 0x2a323d });
             var roofMatRed = new THREE.MeshLambertMaterial({ color: 0xb91c1c });
+            var stoneMat = new THREE.MeshLambertMaterial({ color: 0x5c6675, flatShading: true });
+            var hillMat = new THREE.MeshLambertMaterial({ color: 0x3b7322, flatShading: true });
+            var bColors = [0xd6b98c, 0x9ab3c9, 0xc99ca7, 0x9ec4a3, 0xbec7d1, 0xd4b572, 0x8bb4d1];
+            var stationNames = ['Sluneční ves', 'Jezerní zastávka', 'Lesní zastávka', 'Horská chata', 'Polní nádraží', 'Zelený dvůr', 'Větrná hora', 'Nové Město', 'Říční most', 'Dubová'];
+            var roofPalette = [0x1d4ed8, 0x0284c7, 0xb91c1c, 0x7e22ce, 0xd97706, 0x16a34a];
+            var bridgePalette = [0xdc2626, 0x0284c7, 0xeab308, 0x10b981];
 
-            function createCityBuilding(x, z, w, h, d, col, hasPitchRoof) {
-                var g = new THREE.Group();
-                var body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: col }));
-                body.position.y = h / 2;
-                body.castShadow = true;
-                g.add(body);
+            var upVec = new THREE.Vector3(0, 1, 0);
+            var lookTarget = new THREE.Vector3();
+            var sideVec = new THREE.Vector3();
+            var dummy = new THREE.Object3D();
 
-                if (hasPitchRoof) {
-                    var roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 4.5, 4), roofMatRed);
-                    roof.position.y = h + 2.25;
-                    roof.rotation.y = Math.PI / 4;
-                    g.add(roof);
-                } else {
-                    var cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.8, d + 0.6), roofMatDark);
-                    cap.position.y = h + 0.4;
-                    g.add(cap);
-                }
-
-                var rows = Math.max(1, Math.floor(h / 4.2));
-                for (var r = 0; r < rows; r++) {
-                    var wy = 2.8 + r * 3.8;
-                    if (wy < h - 1.5) {
-                        var w1 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 1.5, d + 0.14), winMat);
-                        w1.position.y = wy;
-                        g.add(w1);
-                        var w2 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 1.5, d * 0.72), winMat);
-                        w2.position.y = wy;
-                        g.add(w2);
-                    }
-                }
-                g.position.set(x, 0, z);
-                cityGroup.add(g);
-            }
-
-            // Východní strana od městské koleje
-            createCityBuilding(-194, -52, 11, 22, 11, bColors[0], false);
-            createCityBuilding(-192, -28, 13, 15, 10, bColors[1], true);
-            createCityBuilding(-194, -4,  12, 28, 12, bColors[4], false);
-            createCityBuilding(-192, 22,  14, 18, 12, bColors[2], false);
-            createCityBuilding(-194, 48,  11, 24, 11, bColors[5], false);
-            createCityBuilding(-172, -38, 12, 30, 12, bColors[6], false);
-            createCityBuilding(-170, -8,  14, 20, 14, bColors[3], true);
-            createCityBuilding(-174, 24,  13, 25, 13, bColors[0], false);
-
-            // Západní strana od městské koleje
-            createCityBuilding(-247, -50, 12, 19, 12, bColors[2], true);
-            createCityBuilding(-249, -22, 13, 29, 13, bColors[6], false);
-            createCityBuilding(-247, 8,   11, 21, 11, bColors[1], false);
-            createCityBuilding(-249, 36,  14, 16, 12, bColors[3], true);
-            createCityBuilding(-250, 62,  12, 24, 12, bColors[4], false);
-
-            var lampPostMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-            var lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-            for (var lz = -52; lz <= 62; lz += 22) {
-                [-206, -234].forEach(function(lx) {
-                    var lp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 5.2, 6), lampPostMat);
-                    lp.position.set(lx, 2.6, lz); cityGroup.add(lp);
-                    var lb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), lampBulbMat);
-                    lb.position.set(lx, 5.4, lz); cityGroup.add(lb);
-                });
-            }
-            scene.add(cityGroup);
-
-            // ---------- 6. OBLOUKOVÉ MOSTY (KOPÍRUJÍ ZATÁČKU KOLEJÍ!) ----------
-            function buildCurvedBridge(tStart, tEnd, segments, colorHex) {
-                var steel = new THREE.MeshLambertMaterial({ color: colorHex });
-                var deckMat = new THREE.MeshLambertMaterial({ color: 0x4b5563 });
-                var segLen = ((tEnd - tStart) * TRACK_LENGTH) / segments;
-
-                for (var s = 0; s < segments; s++) {
-                    var tMid = tStart + ((s + 0.5) / segments) * (tEnd - tStart);
-                    var g = new THREE.Group();
-
-                    var deck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.55, segLen + 0.9), deckMat);
-                    deck.position.y = -0.18; g.add(deck);
-
-                    [-3.4, 3.4].forEach(function(sx) {
-                        var railTop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, segLen + 0.9), steel);
-                        railTop.position.set(sx, 5.8, 0); g.add(railTop);
-                        var post = new THREE.Mesh(new THREE.BoxGeometry(0.46, 6.0, 0.46), steel);
-                        post.position.set(sx, 2.8, 0); g.add(post);
-                    });
-
-                    var cross = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.42, 0.42), steel);
-                    cross.position.set(0, 5.8, 0); g.add(cross);
-
-                    alignOnTrack(g, tMid, 0);
-                    scene.add(g);
-                }
-            }
-            buildCurvedBridge(0.185, 0.24, 7, 0xdc2626);  // Červený horský viadukt
-            buildCurvedBridge(0.535, 0.585, 6, 0x0284c7); // Modrý viadukt
-
-            // ---------- 7. TUNELY (USAZENÉ AŽ DO ZEMĚ, BEZ LEVITAČNÍ KOPULE) ----------
-            function buildTunnelAt(tPos) {
-                var g = new THREE.Group();
-                var stone = new THREE.MeshLambertMaterial({ color: 0x5c6675, flatShading: true });
-                var hill = new THREE.MeshLambertMaterial({ color: 0x3b7322, flatShading: true });
-
-                // Kamenné bočnice a strop sahající hluboko pod terén
-                [-4.6, 4.6].forEach(function(sx) {
-                    var w = new THREE.Mesh(new THREE.BoxGeometry(2.8, 12.0, 30), stone);
-                    w.position.set(sx, 3.2, 0); g.add(w);
-                });
-                var roof = new THREE.Mesh(new THREE.BoxGeometry(12.2, 2.6, 30), stone);
-                roof.position.set(0, 9.0, 0); g.add(roof);
-
-                // Zalesněný kopec kolem tunelu, který sahá až do země
-                var mound = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 22, 13.5, 10), hill);
-                mound.scale.set(1.0, 1.0, 1.15);
-                mound.position.set(0, 6.2, 0);
-                // Posuneme tak, aby nevyčníval do průjezdu (dva boční svahy + horní čepice)
-                var leftSlope = new THREE.Mesh(new THREE.ConeGeometry(12, 17, 7), hill);
-                leftSlope.position.set(-10.5, 7.2, 0); leftSlope.scale.set(1.0, 1.0, 1.6); g.add(leftSlope);
-                var rightSlope = new THREE.Mesh(new THREE.ConeGeometry(12, 17, 7), hill);
-                rightSlope.position.set(10.5, 7.2, 0); rightSlope.scale.set(1.0, 1.0, 1.6); g.add(rightSlope);
-                var topCap = new THREE.Mesh(new THREE.BoxGeometry(16, 4.8, 28), hill);
-                topCap.position.set(0, 12.0, 0); g.add(topCap);
-
-                alignOnTrack(g, tPos, 0);
-                scene.add(g);
-            }
-            buildTunnelAt(0.39);
-            buildTunnelAt(0.75);
-
-            // ---------- 8. NÁSTUPIŠTĚ (PŘÍJEMNÁ SVĚTLE ŠEDÁ MÍSTO PŘEPÁLENÉ BÍLÉ) ----------
-            var stations = [];
+            // ---------- 4. GENERATIVNÍ POMOCNÍCI (OSOBY, BUDOVY, STROMY, HORY) ----------
             function createPerson(color, x, y, z) {
                 var g = new THREE.Group();
                 var skin = new THREE.MeshStandardMaterial({ color: 0xe8ba8a, roughness: 0.78 });
@@ -850,25 +569,20 @@
                 var shirt = new THREE.MeshStandardMaterial({ color: color, roughness: 0.8 });
                 var bootMat = new THREE.MeshStandardMaterial({ color: 0x2a1f1a, roughness: 0.9 });
                 var hairMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.9 });
-
-                // Nohy a boty
                 [-0.14, 0.14].forEach(function(lx) {
                     var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.52, 8), pants);
                     leg.position.set(lx, 0.34, 0); leg.castShadow = true; g.add(leg);
                     var boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.26), bootMat);
                     boot.position.set(lx, 0.07, 0.04); g.add(boot);
                 });
-                // Trup
                 var body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.78, 0.36), shirt);
                 body.position.y = 0.98; body.castShadow = true; g.add(body);
-                // Ruce
                 [-0.36, 0.36].forEach(function(ax) {
                     var sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.52, 8), shirt);
                     sleeve.position.set(ax, 1.04, 0); sleeve.rotation.z = ax > 0 ? 0.1 : -0.1; g.add(sleeve);
                     var hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), skin);
                     hand.position.set(ax * 1.06, 0.76, 0); g.add(hand);
                 });
-                // Hlava, vlasy, oči
                 var head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), skin);
                 head.position.y = 1.66; head.castShadow = true; g.add(head);
                 var hair = new THREE.Mesh(new THREE.SphereGeometry(0.29, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
@@ -880,142 +594,79 @@
                 g.position.set(x, y, z);
                 return g;
             }
-            function buildStation(tPos, name, roofColor) {
-                var pt = getTrackPt(tPos);
-                var tan = trackCurve.getTangentAt(tPos);
-                var ang = Math.atan2(tan.x, tan.z);
 
+            function createBuildingMesh(w, h, d, col, hasPitchRoof) {
                 var g = new THREE.Group();
-                var plat = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.95, 22), new THREE.MeshLambertMaterial({ color: 0x9aa4b2 }));
-                plat.position.set(5.6, 0.48, 0); g.add(plat);
-                var edge = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.0, 22), new THREE.MeshBasicMaterial({ color: 0xeab308 }));
-                edge.position.set(3.05, 0.48, 0); g.add(edge);
-                var roof = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.55, 15), new THREE.MeshLambertMaterial({ color: roofColor }));
-                roof.position.set(6.2, 4.7, 0); g.add(roof);
-                [-6, 0, 6].forEach(function(pz) {
-                    var post = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.1, 0.38), new THREE.MeshLambertMaterial({ color: 0x334155 }));
-                    post.position.set(7.0, 2.55, pz); g.add(post);
-                });
-                var bench = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 3.6), new THREE.MeshLambertMaterial({ color: 0x7c3aed }));
-                bench.position.set(7.2, 1.25, 0); g.add(bench);
-
-                var people = [];
-                var cols = [0xef4444, 0x3b82f6, 0x22c55e, 0xa855f7, 0xf97316];
-                for (var pi = 0; pi < 5; pi++) {
-                    var person = createPerson(cols[(pi + stations.length) % cols.length], 4.6 + (pi % 2) * 1.15, 0.95, -6.0 + pi * 3.0);
-                    g.add(person);
-                    people.push(person);
+                var body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: col }));
+                body.position.y = h / 2; body.castShadow = true; g.add(body);
+                if (hasPitchRoof) {
+                    var roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 4.2, 4), roofMatRed);
+                    roof.position.y = h + 2.1; roof.rotation.y = Math.PI / 4; g.add(roof);
+                } else {
+                    var cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.8, d + 0.6), roofMatDark);
+                    cap.position.y = h + 0.4; g.add(cap);
                 }
-
-                g.position.set(pt.x, pt.y, pt.z);
-                g.rotation.y = ang;
-                scene.add(g);
-                stations.push({ t: tPos, name: name, pos: pt.clone(), people: people, boardTimer: 0, cooldown: 0 });
-            }
-            buildStation(0.005, 'Městské nádraží', 0x1d4ed8);
-            buildStation(0.34, 'Jezerní zastávka', 0x0284c7);
-            buildStation(0.68, 'Sluneční ves', 0xb91c1c);
-            buildStation(0.84, 'Lesní zastávka', 0x7e22ce);
-
-            // ---------- 9. PŘEJEZDY NA ROVNÝCH ÚSECÍCH ----------
-            var crossings = [];
-            var crossingRoadMat = new THREE.MeshLambertMaterial({ map: createAsphaltTexture(6, 1) });
-            function buildCrossingAt(tPos) {
-                var pt = getTrackPt(tPos);
-                var tan = trackCurve.getTangentAt(tPos);
-                var ang = Math.atan2(tan.x, tan.z);
-
-                var g = new THREE.Group();
-                var road = new THREE.Mesh(new THREE.BoxGeometry(58, 0.3, 8.5), crossingRoadMat);
-                road.position.y = 0.22; g.add(road);
-                [-18, -9, 9, 18].forEach(function(rx) {
-                    var dash = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.06, 0.45), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
-                    dash.position.set(rx, 0.38, 0); g.add(dash);
-                });
-
-                var barPivots = [], lamps = [];
-                [-1, 1].forEach(function(side) {
-                    var post = new THREE.Mesh(new THREE.BoxGeometry(0.48, 3.1, 0.48), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-                    post.position.set(side * 5.6, 1.55, side * 4.6); g.add(post);
-                    var lampMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
-                    var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 10), lampMat);
-                    lamp.position.set(side * 5.6, 3.3, side * 4.6); g.add(lamp);
-                    lamps.push(lampMat);
-
-                    var piv = new THREE.Group();
-                    piv.position.set(side * 5.6, 2.0, side * 4.6);
-                    var arm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 8.0), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
-                    arm.position.set(0, 0, -side * 4.0);
-                    var s1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 1.8), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
-                    s1.position.set(0, 0, -side * 2.5);
-                    var s2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 1.8), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
-                    s2.position.set(0, 0, -side * 5.8);
-                    piv.add(arm, s1, s2);
-                    piv.rotation.x = side * 1.15;
-                    g.add(piv);
-                    barPivots.push({ piv: piv, side: side });
-                });
-
-                var carCols = [0xdc2626, 0x2563eb, 0xeab308];
-                var car = new THREE.Group();
-                var cBody = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.2, 2.05), new THREE.MeshLambertMaterial({ color: carCols[crossings.length % carCols.length] }));
-                cBody.position.y = 0.9;
-                var cTop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.9, 1.75), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
-                cTop.position.set(-0.2, 1.9, 0);
-                car.add(cBody, cTop);
-                car.position.set(-18, 0.36, 2.0);
-                g.add(car);
-
-                g.position.set(pt.x, pt.y, pt.z);
-                g.rotation.y = ang;
-                scene.add(g);
-                crossings.push({ t: tPos, bars: barPivots, lamps: lamps, car: car, carX: -18, carDir: 1, closed: false });
-            }
-            buildCrossingAt(0.08);
-            buildCrossingAt(0.43);
-            buildCrossingAt(0.725);
-
-            // ---------- 10. STROMY & VĚTRNÉ ELEKTRÁRNY ----------
-            var trackSamples = [];
-            for (var ts = 0; ts < 160; ts++) trackSamples.push(trackCurve.getPointAt(ts / 160));
-            function isClear(x, z, minD) {
-                var minSq = minD * minD;
-                for (var k = 0; k < trackSamples.length; k++) {
-                    var dx = x - trackSamples[k].x, dz = z - trackSamples[k].z;
-                    if (dx * dx + dz * dz < minSq) return false;
-                }
-                if ((x - 112) * (x - 112) + (z + 86) * (z + 86) < 42 * 42) return false;
-                if (x > -280 && x < -150 && z > -75 && z < 105) return false; // mimo město
-                return true;
-            }
-            var trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b3b1e });
-            var pineMat = new THREE.MeshLambertMaterial({ color: 0x166534, flatShading: true });
-            var leafMat = new THREE.MeshLambertMaterial({ color: 0x1f8a4c, flatShading: true });
-
-            var placedTrees = 0;
-            for (var ti = 0; ti < 240 && placedTrees < 100; ti++) {
-                var rx = (Math.random() - 0.5) * 540;
-                var rz = (Math.random() - 0.5) * 440;
-                if (isClear(rx, rz, 16)) {
-                    var g = new THREE.Group();
-                    var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.72, 3.4, 6), trunkMat);
-                    trunk.position.y = 1.7; g.add(trunk);
-                    if (ti % 2 === 0) {
-                        var cone = new THREE.Mesh(new THREE.ConeGeometry(2.7, 6.2, 6), pineMat);
-                        cone.position.y = 5.4; g.add(cone);
-                    } else {
-                        var crown = new THREE.Mesh(new THREE.DodecahedronGeometry(3.0, 0), leafMat);
-                        crown.position.y = 5.3; g.add(crown);
+                var rows = Math.max(1, Math.floor(h / 4.2));
+                for (var r = 0; r < rows; r++) {
+                    var wy = 2.8 + r * 3.8;
+                    if (wy < h - 1.5) {
+                        var w1 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 1.5, d + 0.14), winMat);
+                        w1.position.y = wy; g.add(w1);
+                        var w2 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 1.5, d * 0.72), winMat);
+                        w2.position.y = wy; g.add(w2);
                     }
-                    g.position.set(rx, 0, rz);
-                    g.scale.setScalar(0.95 + Math.random() * 0.65);
-                    scene.add(g);
-                    placedTrees++;
                 }
+                return g;
             }
 
-            var turbines = [];
-            function createWindTurbine(x, z) {
+            function createTreeMesh(isPine) {
+                var g = new THREE.Group();
+                var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.72, 3.4, 6), trunkMat);
+                trunk.position.y = 1.7; g.add(trunk);
+                if (isPine) {
+                    var cone = new THREE.Mesh(new THREE.ConeGeometry(2.7, 6.2, 6), pineMat);
+                    cone.position.y = 5.4; g.add(cone);
+                } else {
+                    var crown = new THREE.Mesh(new THREE.DodecahedronGeometry(3.0, 0), leafMat);
+                    crown.position.y = 5.3; g.add(crown);
+                }
+                g.scale.setScalar(0.9 + Math.random() * 0.65);
+                return g;
+            }
+
+            function createMountainMesh(r, h, snowy) {
+                var g = new THREE.Group();
+                if (snowy) {
+                    // Spodní kamenný komolý kužel + horní sněhová čepice bez překryvu (žádné blikání/artefakty)
+                    var split = 0.66;
+                    var baseH = h * split;
+                    var capH = h * (1 - split);
+                    var rTop = r * (1 - split);
+                    var base = new THREE.Mesh(
+                        new THREE.CylinderGeometry(rTop, r, baseH, 7),
+                        new THREE.MeshLambertMaterial({ color: 0x64748b, flatShading: true })
+                    );
+                    base.position.y = baseH / 2 - 4;
+                    g.add(base);
+
+                    var cap = new THREE.Mesh(
+                        new THREE.ConeGeometry(rTop, capH, 7),
+                        new THREE.MeshLambertMaterial({ color: 0xe2e8f0, flatShading: true })
+                    );
+                    cap.position.y = baseH + capH / 2 - 4;
+                    g.add(cap);
+                } else {
+                    var m = new THREE.Mesh(
+                        new THREE.ConeGeometry(r, h, 7),
+                        new THREE.MeshLambertMaterial({ color: 0x3e7828, flatShading: true })
+                    );
+                    m.position.y = h / 2 - 4;
+                    g.add(m);
+                }
+                return g;
+            }
+
+            function createWindTurbineMesh() {
                 var g = new THREE.Group();
                 var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.1, 24, 10), new THREE.MeshLambertMaterial({ color: 0xdbe2ea }));
                 pole.position.y = 12; g.add(pole);
@@ -1025,12 +676,545 @@
                     var bl = new THREE.Mesh(new THREE.BoxGeometry(0.85, 10.5, 0.25), new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }));
                     bl.position.y = 5.2; pv.add(bl); hub.add(pv);
                 }
-                g.add(hub); g.position.set(x, 0, z); scene.add(g);
-                turbines.push(hub);
+                g.add(hub);
+                return { group: g, hub: hub };
             }
-            createWindTurbine(-125, -135);
-            createWindTurbine(15, 105);
-            createWindTurbine(35, 112);
+
+            // ---------- 5. PROCEDURÁLNÍ GENERÁTOR SVĚTA (NEKONEČNÁ TRAŤ BEZ SKOKŮ) ----------
+            // Každý segment ukládá přesný vzorkovaný seznam bodů a vzdáleností s (v metrech)
+            var trackSamples = []; // { s, pos: Vector3, tan: Vector3, y }
+            var chunks = [];       // { startS, endS, group, type, turbines: [] }
+            var stations = [];     // { s, name, pos, people, boardTimer, cooldown }
+            var crossings = [];    // { s, bars, lamps, car, carX, carDir, closed }
+            var tunnels = [];      // { startS, endS }
+            var turbines = [];
+
+            var genPos = new THREE.Vector3(0, 0, 0);
+            var genYaw = 0;        // směr v rovině XZ (0 = +Z)
+            var genY = 0;          // aktuální výška trati (0 = země)
+            var genS = 0;          // celková vygenerovaná délka v metrech
+            var chunkIndex = 0;
+            var distSinceStation = 0;
+            var nextStationDist = 230;
+            var distSinceCrossing = 90;
+            var distSinceSpecial = 80;
+            var lastType = 'start';
+
+            // Bezpečné vyhodnocení pozice a tečny pro libovolnou vzdálenost s
+            function sampleTrackAtS(sVal) {
+                if (trackSamples.length === 0) return { pos: new THREE.Vector3(), tan: new THREE.Vector3(0, 0, 1) };
+                if (sVal <= trackSamples[0].s) return { pos: trackSamples[0].pos.clone(), tan: trackSamples[0].tan.clone() };
+                var last = trackSamples[trackSamples.length - 1];
+                if (sVal >= last.s) return { pos: last.pos.clone(), tan: last.tan.clone() };
+
+                // Binární vyhledávání
+                var lo = 0, hi = trackSamples.length - 1;
+                while (lo + 1 < hi) {
+                    var mid = (lo + hi) >> 1;
+                    if (trackSamples[mid].s <= sVal) lo = mid; else hi = mid;
+                }
+                var a = trackSamples[lo], b = trackSamples[hi];
+                var frac = (b.s > a.s) ? (sVal - a.s) / (b.s - a.s) : 0;
+                var pos = new THREE.Vector3().lerpVectors(a.pos, b.pos, frac);
+                var tan = new THREE.Vector3().lerpVectors(a.tan, b.tan, frac).normalize();
+                return { pos: pos, tan: tan };
+            }
+
+            function alignObjAtS(obj, sVal, yOffset) {
+                var sp = sampleTrackAtS(sVal);
+                obj.position.set(sp.pos.x, sp.pos.y + yOffset, sp.pos.z);
+                obj.up.copy(upVec);
+                lookTarget.set(sp.pos.x + sp.tan.x, sp.pos.y + sp.tan.y + yOffset, sp.pos.z + sp.tan.z);
+                obj.lookAt(lookTarget);
+                return sp;
+            }
+
+            // Pomocník: kontrola minimální vzdálenosti od vygenerovaných kolejí (aby se stromy/domy nepřekrývaly)
+            function isFarFromTrack(x, z, minDist) {
+                var minSq = minDist * minDist;
+                var step = 2;
+                for (var i = Math.max(0, trackSamples.length - 180); i < trackSamples.length; i += step) {
+                    var p = trackSamples[i].pos;
+                    var dx = x - p.x, dz = z - p.z;
+                    if (dx * dx + dz * dz < minSq) return false;
+                }
+                return true;
+            }
+
+            // Výběr typu dalšího segmentu podle striktních podmínek
+            function pickNextChunkType() {
+                // 1) Pokud jsme nahoře, buď uděláme most/rovinku ve výšce nebo sjedeme dolů
+                if (genY > 2) {
+                    if (lastType === 'hill_up') return Math.random() < 0.7 ? 'bridge' : 'hill_down';
+                    if (lastType === 'bridge') return 'hill_down';
+                    return 'hill_down';
+                }
+
+                // 2) Jsme na zemi (genY === 0)
+                // Zastávka se generuje pravidelně po XY metrech, VŽDY jen na zemi a nesmí navazovat na přejezd
+                if (distSinceStation >= nextStationDist && lastType !== 'crossing' && lastType !== 'tunnel') {
+                    return 'station';
+                }
+
+                // Náhodný vyvážený výběr
+                var r = Math.random();
+                if (distSinceCrossing > 130 && lastType !== 'station' && lastType !== 'tunnel' && r < 0.22) {
+                    return 'crossing';
+                }
+                if (distSinceSpecial > 95 && r >= 0.22 && r < 0.44) {
+                    return 'hill_up';
+                }
+                if (distSinceSpecial > 110 && lastType !== 'station' && lastType !== 'crossing' && r >= 0.44 && r < 0.52) {
+                    return 'tunnel';
+                }
+                if (distSinceSpecial > 120 && lastType !== 'station' && lastType !== 'crossing' && r >= 0.52 && r < 0.62) {
+                    return 'mountain_tunnel';
+                }
+                if (r >= 0.58 && r < 0.86) {
+                    return Math.random() < 0.5 ? 'curve_left' : 'curve_right';
+                }
+                return 'straight';
+            }
+
+            // Vytvoří jeden úsek trati včetně kolejí, pilířů, objektu (stanice/přejezd/most/tunel) a okolí
+            function generateChunk(forcedType) {
+                var type = forcedType || pickNextChunkType();
+                var len = 56;
+                var dYaw = 0;
+                var targetY = genY;
+
+                if (type === 'start') { len = 68; dYaw = 0; targetY = 0; }
+                else if (type === 'straight') { len = 52 + Math.random() * 24; dYaw = 0; targetY = 0; }
+                else if (type === 'station') { len = 66; dYaw = 0; targetY = 0; }
+                else if (type === 'crossing') { len = 58; dYaw = 0; targetY = 0; }
+                else if (type === 'curve_left') { len = 64; dYaw = 0.46 + Math.random() * 0.22; targetY = 0; }
+                else if (type === 'curve_right') { len = 64; dYaw = -(0.46 + Math.random() * 0.22); targetY = 0; }
+                else if (type === 'hill_up') { len = 76; dYaw = 0; targetY = 12 + Math.round(Math.random() * 5); }
+                else if (type === 'bridge') { len = 62; dYaw = (Math.random() < 0.35) ? (Math.random() < 0.5 ? 0.24 : -0.24) : 0; targetY = genY; }
+                else if (type === 'hill_down') { len = 76; dYaw = 0; targetY = 0; }
+                else if (type === 'tunnel') { len = 56; dYaw = 0; targetY = 0; }
+                else if (type === 'mountain_tunnel') { len = 94; dYaw = 0; targetY = 0; }
+
+                var segs = Math.max(18, Math.round(len / 2.6));
+                var startS = genS;
+                var startYaw = genYaw;
+                var startY = genY;
+                var curP = genPos.clone();
+                var localPts = [];
+
+                for (var i = 0; i < segs; i++) {
+                    var u = (i + 1) / segs;
+                    // Hladká interpolace zatáčky i výšky (smoothstep)
+                    var ease = u * u * (3 - 2 * u);
+                    var yaw = startYaw + dYaw * u;
+                    var stepLen = len / segs;
+                    curP.x += Math.sin(yaw) * stepLen;
+                    curP.z += Math.cos(yaw) * stepLen;
+                    curP.y = startY + (targetY - startY) * ease;
+                    if (curP.y < 0.01) curP.y = 0;
+                    genS += stepLen;
+                    var ptCopy = curP.clone();
+                    var entry = { s: genS, pos: ptCopy, tan: new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), y: curP.y };
+                    // Přesnější tečna z předchozího bodu
+                    if (trackSamples.length > 0) {
+                        var prev = trackSamples[trackSamples.length - 1];
+                        entry.tan.subVectors(ptCopy, prev.pos).normalize();
+                    }
+                    trackSamples.push(entry);
+                    localPts.push(entry);
+                }
+
+                genPos.copy(curP);
+                genYaw = startYaw + dYaw;
+                genY = targetY;
+
+                // Postavíme 3D geometrii segmentu
+                var group = new THREE.Group();
+                var n = localPts.length;
+                var balInst = new THREE.InstancedMesh(balGeo, balMat, n);
+                var slInst = new THREE.InstancedMesh(slGeo, slMat, n);
+                var rlInst = new THREE.InstancedMesh(rlGeo, rlMat, n * 2);
+                var pierPts = [];
+
+                for (var k = 0; k < n; k++) {
+                    var lp = localPts[k];
+                    var p = lp.pos, tan = lp.tan;
+                    dummy.position.set(p.x, p.y + 0.16, p.z);
+                    lookTarget.set(p.x + tan.x, p.y + tan.y + 0.16, p.z + tan.z);
+                    dummy.up.copy(upVec); dummy.lookAt(lookTarget); dummy.updateMatrix();
+                    balInst.setMatrixAt(k, dummy.matrix);
+
+                    dummy.position.set(p.x, p.y + 0.38, p.z);
+                    lookTarget.set(p.x + tan.x, p.y + tan.y + 0.38, p.z + tan.z);
+                    dummy.lookAt(lookTarget); dummy.updateMatrix();
+                    slInst.setMatrixAt(k, dummy.matrix);
+
+                    sideVec.crossVectors(upVec, tan).normalize();
+                    dummy.position.set(p.x - sideVec.x * 1.38, p.y + 0.56, p.z - sideVec.z * 1.38);
+                    lookTarget.set(dummy.position.x + tan.x, dummy.position.y + tan.y, dummy.position.z + tan.z);
+                    dummy.lookAt(lookTarget); dummy.updateMatrix();
+                    rlInst.setMatrixAt(k * 2, dummy.matrix);
+
+                    dummy.position.set(p.x + sideVec.x * 1.38, p.y + 0.56, p.z + sideVec.z * 1.38);
+                    lookTarget.set(dummy.position.x + tan.x, dummy.position.y + tan.y, dummy.position.z + tan.z);
+                    dummy.lookAt(lookTarget); dummy.updateMatrix();
+                    rlInst.setMatrixAt(k * 2 + 1, dummy.matrix);
+
+                    if (k % 5 === 0 && p.y > 1.2) pierPts.push(p.clone());
+                }
+                balInst.frustumCulled = false; slInst.frustumCulled = false; rlInst.frustumCulled = false;
+                group.add(balInst, slInst, rlInst);
+
+                if (pierPts.length > 0) {
+                    var pierInst = new THREE.InstancedMesh(pierGeo, pierMat, pierPts.length);
+                    pierPts.forEach(function(pp, idx) {
+                        dummy.position.set(pp.x, pp.y / 2, pp.z);
+                        dummy.rotation.set(0, 0, 0); dummy.scale.set(1, pp.y, 1); dummy.updateMatrix();
+                        pierInst.setMatrixAt(idx, dummy.matrix);
+                    });
+                    pierInst.frustumCulled = false;
+                    group.add(pierInst);
+                    dummy.scale.set(1, 1, 1);
+                }
+
+                var midS = (startS + genS) * 0.5;
+                var midSample = sampleTrackAtS(midS);
+                var midAng = Math.atan2(midSample.tan.x, midSample.tan.z);
+                var chunkTurbines = [];
+
+                // --- Zastávka (VŽDY na zemi y === 0, bez kolizí) ---
+                if (type === 'station' || type === 'start') {
+                    var stGroup = new THREE.Group();
+                    var roofCol = roofPalette[chunkIndex % roofPalette.length];
+                    var stName = (type === 'start') ? 'Hlavní nádraží' : stationNames[chunkIndex % stationNames.length];
+
+                    var plat = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.95, 24), new THREE.MeshLambertMaterial({ color: 0x9aa4b2 }));
+                    plat.position.set(5.6, 0.48, 0); stGroup.add(plat);
+                    var edge = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.0, 24), new THREE.MeshBasicMaterial({ color: 0xeab308 }));
+                    edge.position.set(3.05, 0.48, 0); stGroup.add(edge);
+                    var roof = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.55, 16), new THREE.MeshLambertMaterial({ color: roofCol }));
+                    roof.position.set(6.2, 4.7, 0); stGroup.add(roof);
+                    [-6, 0, 6].forEach(function(pz) {
+                        var post = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.1, 0.38), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+                        post.position.set(7.0, 2.55, pz); stGroup.add(post);
+                    });
+                    var bench = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 3.6), new THREE.MeshLambertMaterial({ color: 0x7c3aed }));
+                    bench.position.set(7.2, 1.25, 0); stGroup.add(bench);
+
+                    var people = [];
+                    var cols = [0xef4444, 0x3b82f6, 0x22c55e, 0xa855f7, 0xf97316];
+                    for (var pi = 0; pi < 5; pi++) {
+                        var person = createPerson(cols[(pi + chunkIndex) % cols.length], 4.6 + (pi % 2) * 1.15, 0.95, -6.5 + pi * 3.2);
+                        stGroup.add(person); people.push(person);
+                    }
+                    // Několik domečků za nástupištěm (bezpečně daleko od kolejí)
+                    for (var bi = -1; bi <= 1; bi++) {
+                        var bMesh = createBuildingMesh(9 + Math.random() * 4, 10 + Math.random() * 14, 9 + Math.random() * 4, bColors[(chunkIndex + bi + 5) % bColors.length], Math.random() < 0.45);
+                        bMesh.position.set(22 + Math.random() * 6, 0, bi * 18);
+                        stGroup.add(bMesh);
+                        var bOpp = createBuildingMesh(9 + Math.random() * 4, 9 + Math.random() * 12, 9 + Math.random() * 4, bColors[(chunkIndex + bi + 2) % bColors.length], Math.random() < 0.5);
+                        bOpp.position.set(-18 - Math.random() * 6, 0, bi * 18);
+                        stGroup.add(bOpp);
+                    }
+
+                    stGroup.position.set(midSample.pos.x, 0, midSample.pos.z);
+                    stGroup.rotation.y = midAng;
+                    group.add(stGroup);
+
+                    stations.push({
+                        s: midS,
+                        name: stName,
+                        pos: midSample.pos.clone(),
+                        people: people,
+                        boardTimer: 0,
+                        cooldown: (type === 'start') ? 4.0 : 0
+                    });
+                    distSinceStation = 0;
+                    nextStationDist = 210 + Math.random() * 110;
+                }
+
+                // --- Železniční přejezd (VŽDY jen na zemi y === 0, bez překryvu s nástupištěm) ---
+                if (type === 'crossing') {
+                    var crG = new THREE.Group();
+                    var road = new THREE.Mesh(new THREE.BoxGeometry(64, 0.56, 8.6), crossingRoadMat);
+                    road.position.y = 0.24; crG.add(road);
+                    [-22, -12, 12, 22].forEach(function(rx) {
+                        var dash = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.06, 0.45), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+                        dash.position.set(rx, 0.54, 0); crG.add(dash);
+                    });
+
+                    var barPivots = [], lamps = [];
+                    [-1, 1].forEach(function(side) {
+                        var post = new THREE.Mesh(new THREE.BoxGeometry(0.48, 3.1, 0.48), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+                        post.position.set(side * 5.6, 1.55, side * 4.6); crG.add(post);
+                        var lampMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+                        var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 10), lampMat);
+                        lamp.position.set(side * 5.6, 3.3, side * 4.6); crG.add(lamp);
+                        lamps.push(lampMat);
+
+                        var piv = new THREE.Group();
+                        piv.position.set(side * 5.6, 2.0, side * 4.6);
+                        var arm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 8.0), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+                        arm.position.set(0, 0, -side * 4.0);
+                        var s1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 1.8), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
+                        s1.position.set(0, 0, -side * 2.5);
+                        var s2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 1.8), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
+                        s2.position.set(0, 0, -side * 5.8);
+                        piv.add(arm, s1, s2);
+                        piv.rotation.x = side * 1.15;
+                        crG.add(piv);
+                        barPivots.push({ piv: piv, side: side });
+                    });
+
+                    var carCols = [0xdc2626, 0x2563eb, 0xeab308, 0x16a34a];
+                    var car = new THREE.Group();
+                    var cBody = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.2, 2.05), new THREE.MeshLambertMaterial({ color: carCols[chunkIndex % carCols.length] }));
+                    cBody.position.y = 0.9;
+                    var cTop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.9, 1.75), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+                    cTop.position.set(-0.2, 1.9, 0);
+                    car.add(cBody, cTop);
+                    car.position.set(-18, 0.54, 2.0);
+                    crG.add(car);
+
+                    crG.position.set(midSample.pos.x, 0, midSample.pos.z);
+                    crG.rotation.y = midAng;
+                    group.add(crG);
+
+                    crossings.push({ s: midS, bars: barPivots, lamps: lamps, car: car, carX: -18, carDir: 1, closed: false });
+                    distSinceCrossing = 0;
+                }
+
+                // --- Ocelový most + řeka pod mostem ---
+                if (type === 'bridge') {
+                    var steel = new THREE.MeshLambertMaterial({ color: bridgePalette[chunkIndex % bridgePalette.length] });
+                    var deckMat = new THREE.MeshLambertMaterial({ color: 0x4b5563 });
+                    var brSegs = 6;
+                    var segLen = len / brSegs;
+                    for (var bs = 0; bs < brSegs; bs++) {
+                        var sMid = startS + ((bs + 0.5) / brSegs) * len;
+                        var bg = new THREE.Group();
+                        var deck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.55, segLen + 0.9), deckMat);
+                        deck.position.y = -0.18; bg.add(deck);
+                        [-3.4, 3.4].forEach(function(sx) {
+                            var rt = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, segLen + 0.9), steel);
+                            rt.position.set(sx, 5.8, 0); bg.add(rt);
+                            var po = new THREE.Mesh(new THREE.BoxGeometry(0.46, 6.0, 0.46), steel);
+                            po.position.set(sx, 2.8, 0); bg.add(po);
+                        });
+                        var cr = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.42, 0.42), steel);
+                        cr.position.set(0, 5.8, 0); bg.add(cr);
+                        alignObjAtS(bg, sMid, 0);
+                        group.add(bg);
+                    }
+                    // Řeka vedoucí kolmo pod mostem
+                    var river = new THREE.Mesh(new THREE.PlaneGeometry(160, 28), waterMat);
+                    river.rotation.x = -Math.PI / 2;
+                    river.rotation.z = -midAng;
+                    river.position.set(midSample.pos.x, 0.08, midSample.pos.z);
+                    group.add(river);
+                    distSinceSpecial = 0;
+                }
+
+                // --- Tunel (čistý průjezd bez kuželů uvnitř) ---
+                if (type === 'tunnel') {
+                    var tg = new THREE.Group();
+                    var tLen = 34;
+                    var wallInnerX = 4.2;   // vnitřní šířka tunelu = 8.4 m (bohatý prostor pro vlak i kameru)
+                    var wallThick = 2.4;
+                    var wallCenterX = wallInnerX + wallThick / 2;
+
+                    // Kamenné boční stěny usazené až do země
+                    [-wallCenterX, wallCenterX].forEach(function(sx) {
+                        var w = new THREE.Mesh(new THREE.BoxGeometry(wallThick, 9.4, tLen), stoneMat);
+                        w.position.set(sx, 4.7, 0); tg.add(w);
+                    });
+
+                    // Vnitřní tmavé obložení stropu + kamenný strop
+                    var tRoof = new THREE.Mesh(new THREE.BoxGeometry((wallInnerX + wallThick) * 2, 1.6, tLen), stoneMat);
+                    tRoof.position.set(0, 9.6, 0); tg.add(tRoof);
+
+                    // Kamenné portály na vjezdu a výjezdu
+                    var portalMat = new THREE.MeshLambertMaterial({ color: 0x6b7280 });
+                    [-tLen / 2, tLen / 2].forEach(function(pz) {
+                        var lintel = new THREE.Mesh(new THREE.BoxGeometry((wallInnerX + wallThick) * 2 + 1.4, 2.2, 1.4), portalMat);
+                        lintel.position.set(0, 9.7, pz); tg.add(lintel);
+                        [-wallCenterX, wallCenterX].forEach(function(sx) {
+                            var pillar = new THREE.Mesh(new THREE.BoxGeometry(wallThick + 0.7, 9.4, 1.4), portalMat);
+                            pillar.position.set(sx, 4.7, pz); tg.add(pillar);
+                        });
+                    });
+
+                    // Svahy kopce tvarované mimo otvor tunelu (extrudovaný profil na obě strany)
+                    var slopeShapeL = new THREE.Shape();
+                    slopeShapeL.moveTo(0, 0);
+                    slopeShapeL.lineTo(10.5, 0);
+                    slopeShapeL.lineTo(0, 10.6);
+                    slopeShapeL.closePath();
+                    var slopeGeoL = new THREE.ExtrudeGeometry(slopeShapeL, { depth: tLen - 1.2, bevelEnabled: false });
+                    slopeGeoL.translate(0, 0, -(tLen - 1.2) / 2);
+
+                    var leftBank = new THREE.Mesh(slopeGeoL, hillMat);
+                    leftBank.position.set(wallInnerX + wallThick, 0, 0);
+                    tg.add(leftBank);
+
+                    var rightBank = new THREE.Mesh(slopeGeoL, hillMat);
+                    rightBank.scale.x = -1;
+                    rightBank.position.set(-(wallInnerX + wallThick), 0, 0);
+                    tg.add(rightBank);
+
+                    // Travnatý vrcholek kopce čistě nad kamenným stropem
+                    var topCap = new THREE.Mesh(new THREE.BoxGeometry((wallInnerX + wallThick) * 2 + 0.2, 2.6, tLen - 1.2), hillMat);
+                    topCap.position.set(0, 11.7, 0); tg.add(topCap);
+
+                    // Světla uvnitř tunelu na stropě, aby byl průjezd dobře čitelný
+                    var tunnelLampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+                    [-11, 0, 11].forEach(function(lz) {
+                        var lamp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, 0.6), tunnelLampMat);
+                        lamp.position.set(0, 8.72, lz); tg.add(lamp);
+                    });
+
+                    alignObjAtS(tg, midS, 0);
+                    group.add(tg);
+                    tunnels.push({ startS: midS - tLen / 2, endS: midS + tLen / 2 });
+                    distSinceSpecial = 0;
+                }
+
+                // --- Velká hora s hlubokým tunelem (průjezd přímo skrz masiv) ---
+                if (type === 'mountain_tunnel') {
+                    var mg = new THREE.Group();
+                    var mLen = 70;
+                    var mWallInnerX = 4.5;
+                    var mWallThick = 2.8;
+                    var mWallCenterX = mWallInnerX + mWallThick / 2;
+                    var darkRockMat = new THREE.MeshLambertMaterial({ color: 0x334155, flatShading: true });
+                    var rockMat = new THREE.MeshLambertMaterial({ color: 0x475569, flatShading: true });
+                    var snowMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0, flatShading: true });
+
+                    // Vnitřní tmavé stěny a strop podzemního tunelu
+                    [-mWallCenterX, mWallCenterX].forEach(function(sx) {
+                        var w = new THREE.Mesh(new THREE.BoxGeometry(mWallThick, 9.6, mLen), darkRockMat);
+                        w.position.set(sx, 4.8, 0); mg.add(w);
+                    });
+                    var mRoof = new THREE.Mesh(new THREE.BoxGeometry((mWallInnerX + mWallThick) * 2, 2.0, mLen), darkRockMat);
+                    mRoof.position.set(0, 9.8, 0); mg.add(mRoof);
+
+                    // Kamenná žebra a teplá světla uvnitř hory
+                    var ribMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+                    var warmLampMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+                    for (var rz = -mLen / 2 + 6; rz <= mLen / 2 - 6; rz += 12) {
+                        [-mWallInnerX + 0.15, mWallInnerX - 0.15].forEach(function(sx) {
+                            var rib = new THREE.Mesh(new THREE.BoxGeometry(0.45, 9.0, 0.9), ribMat);
+                            rib.position.set(sx, 4.5, rz); mg.add(rib);
+                        });
+                        var topRib = new THREE.Mesh(new THREE.BoxGeometry(mWallInnerX * 2, 0.5, 0.9), ribMat);
+                        topRib.position.set(0, 8.65, rz); mg.add(topRib);
+
+                        var lamp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 0.65), warmLampMat);
+                        lamp.position.set(0, 8.32, rz); mg.add(lamp);
+                    }
+
+                    // Vjezdový a výjezdový kamenný portál
+                    var mPortalMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+                    [-mLen / 2, mLen / 2].forEach(function(pz) {
+                        var lintel = new THREE.Mesh(new THREE.BoxGeometry((mWallInnerX + mWallThick) * 2 + 2.0, 2.6, 1.8), mPortalMat);
+                        lintel.position.set(0, 9.9, pz); mg.add(lintel);
+                        [-mWallCenterX, mWallCenterX].forEach(function(sx) {
+                            var pillar = new THREE.Mesh(new THREE.BoxGeometry(mWallThick + 0.9, 9.6, 1.8), mPortalMat);
+                            pillar.position.set(sx, 4.8, pz); mg.add(pillar);
+                        });
+                    });
+
+                    // Mohutné svahy po obou stranách mimo otvor tunelu
+                    var bigSlope = new THREE.Shape();
+                    bigSlope.moveTo(0, 0);
+                    bigSlope.lineTo(38, 0);
+                    bigSlope.lineTo(14, 19);
+                    bigSlope.lineTo(0, 23);
+                    bigSlope.closePath();
+                    var bigSlopeGeo = new THREE.ExtrudeGeometry(bigSlope, { depth: mLen - 2, bevelEnabled: false });
+                    bigSlopeGeo.translate(0, 0, -(mLen - 2) / 2);
+
+                    var bankL = new THREE.Mesh(bigSlopeGeo, rockMat);
+                    bankL.position.set(mWallInnerX + mWallThick, 0, 0);
+                    mg.add(bankL);
+
+                    var bankR = new THREE.Mesh(bigSlopeGeo, rockMat);
+                    bankR.scale.x = -1;
+                    bankR.position.set(-(mWallInnerX + mWallThick), 0, 0);
+                    mg.add(bankR);
+
+                    // Vrchní horský masiv + zasněžený vrchol čistě NAD stropem tunelu (žádný průnik dovnitř)
+                    var ridge = new THREE.Mesh(new THREE.CylinderGeometry(11, 22, 16, 7), rockMat);
+                    ridge.position.set(0, 18.8, 0);
+                    ridge.scale.set(1.0, 1.0, 2.1);
+                    mg.add(ridge);
+
+                    var peakSnow = new THREE.Mesh(new THREE.ConeGeometry(11, 14, 7), snowMat);
+                    peakSnow.position.set(0, 33.8, 0);
+                    peakSnow.scale.set(1.0, 1.0, 2.0);
+                    mg.add(peakSnow);
+
+                    alignObjAtS(mg, midS, 0);
+                    group.add(mg);
+                    tunnels.push({ startS: midS - mLen / 2, endS: midS + mLen / 2 });
+                    distSinceSpecial = 0;
+                }
+
+                // --- Okolní stromy, vzdálené hory a občas větrná elektrárna (nikdy na kolejích ani na silnici) ---
+                var rightSide = new THREE.Vector3(-midSample.tan.z, 0, midSample.tan.x).normalize();
+                var treeCount = (type === 'bridge' || type === 'mountain_tunnel') ? 3 : 9;
+                for (var ti = 0; ti < treeCount; ti++) {
+                    var sRand = startS + Math.random() * len;
+                    var sp = sampleTrackAtS(sRand);
+                    var sideDir = (Math.random() < 0.5) ? 1 : -1;
+                    var off = (type === 'station' || type === 'start') ? (34 + Math.random() * 55) : (16 + Math.random() * 68);
+                    var tx = sp.pos.x + (-sp.tan.z) * sideDir * off;
+                    var tz = sp.pos.z + sp.tan.x * sideDir * off;
+                    if (isFarFromTrack(tx, tz, 14)) {
+                        var tree = createTreeMesh(Math.random() < 0.5);
+                        tree.position.set(tx, 0, tz);
+                        group.add(tree);
+                    }
+                }
+                if (chunkIndex % 3 === 0) {
+                    var mSide = (Math.random() < 0.5) ? 1 : -1;
+                    var mOff = 135 + Math.random() * 90;
+                    var mx = midSample.pos.x + rightSide.x * mSide * mOff;
+                    var mz = midSample.pos.z + rightSide.z * mSide * mOff;
+                    var mMesh = createMountainMesh(45 + Math.random() * 30, 58 + Math.random() * 48, Math.random() < 0.5);
+                    mMesh.position.set(mx, 0, mz);
+                    group.add(mMesh);
+                }
+                if (chunkIndex % 5 === 2 && type !== 'tunnel' && type !== 'mountain_tunnel') {
+                    var wSide = (Math.random() < 0.5) ? 1 : -1;
+                    var wx = midSample.pos.x + rightSide.x * wSide * 46;
+                    var wz = midSample.pos.z + rightSide.z * wSide * 46;
+                    if (isFarFromTrack(wx, wz, 22)) {
+                        var wt = createWindTurbineMesh();
+                        wt.group.position.set(wx, 0, wz);
+                        group.add(wt.group);
+                        turbines.push(wt.hub);
+                        chunkTurbines.push(wt.hub);
+                    }
+                }
+
+                scene.add(group);
+                chunks.push({ startS: startS, endS: genS, group: group, type: type, turbines: chunkTurbines });
+                lastType = type;
+                chunkIndex++;
+                if (type !== 'station' && type !== 'start') distSinceStation += len;
+                if (type !== 'crossing') distSinceCrossing += len;
+                if (type !== 'bridge' && type !== 'tunnel' && type !== 'mountain_tunnel' && type !== 'hill_up') distSinceSpecial += len;
+            }
+
+            // Počáteční vygenerovaný úsek před spuštěním hry
+            trackSamples.push({ s: 0, pos: new THREE.Vector3(0, 0, 0), tan: new THREE.Vector3(0, 0, 1), y: 0 });
+            generateChunk('start');
+            generateChunk('straight');
+            for (var initI = 0; initI < 8; initI++) {
+                generateChunk();
+            }
+
 
             // ---------- 11. DETAILNÍ MEDIUM-POLY VLAKY ----------
             function createRoundedBox(w, h, d, r, mat) {
@@ -1114,13 +1298,12 @@
                 var stripe = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.38, 7.82), stripeMat);
                 stripe.position.y = 2.02; g.add(stripe);
 
-                // Oblá střecha s klimatizačními jednotkami
-                var roof = new THREE.Mesh(new THREE.CylinderGeometry(1.64, 1.64, 7.92, 16, 1, false, 0, Math.PI), roofMat);
-                roof.rotation.z = Math.PI / 2; roof.rotation.x = Math.PI / 2;
-                roof.scale.set(0.32, 1, 1); roof.position.y = 3.8; roof.castShadow = true; g.add(roof);
+                // Oblá střecha bez artefaktů (podélná, zaoblená) + klimatizační jednotky
+                var roof = createRoundedBox(3.26, 0.44, 7.95, 0.16, roofMat);
+                roof.position.set(0, 3.92, 0); g.add(roof);
                 [-2.0, 2.0].forEach(function(az) {
-                    var ac = createRoundedBox(1.5, 0.26, 1.35, 0.06, darkMat);
-                    ac.position.set(0, 4.3, az); g.add(ac);
+                    var ac = createRoundedBox(1.45, 0.24, 1.3, 0.06, darkMat);
+                    ac.position.set(0, 4.22, az); g.add(ac);
                 });
 
                 // Rámovaná okna + dveře na koncích
@@ -1360,10 +1543,11 @@
                 trains[k].forEach(function(u) { u.visible = vis; scene.add(u); });
             });
 
+
             // ---------- 12. STAV & ČÁSTICE ----------
             var state = {
                 trainType: 'electric',
-                progress: 0.005,
+                s: 34,            // pozice lokomotivy v metrech na nekonečné trati
                 speed: 0,
                 maxSpeed: 28,
                 gas: false,
@@ -1373,14 +1557,19 @@
             };
 
             var smokeParticles = [], confetti = [];
-            var smokeGeo = new THREE.SphereGeometry(0.75, 8, 8);
-            var smokeMatBase = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.85 });
+            var smokeGeo = new THREE.SphereGeometry(0.36, 8, 8);
+            var smokeMatBase = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.48 });
 
-            function spawnSmoke(pos) {
+            function spawnSmoke(locoObj, tan) {
                 var m = new THREE.Mesh(smokeGeo, smokeMatBase.clone());
-                m.position.set(pos.x, pos.y + 5.0, pos.z);
+                m.position.set(locoObj.position.x + tan.x * 3.05, locoObj.position.y + 5.15, locoObj.position.z + tan.z * 3.05);
                 scene.add(m);
-                smokeParticles.push({ mesh: m, life: 1.6, maxLife: 1.6 });
+                var driftSide = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+                smokeParticles.push({
+                    mesh: m, life: 1.35, maxLife: 1.35,
+                    vx: driftSide.x * (3.6 + Math.random() * 1.8),
+                    vz: driftSide.z * (3.6 + Math.random() * 1.8)
+                });
             }
             function spawnConfetti(pos) {
                 var cols = [0xef4444, 0x3b82f6, 0x22c55e, 0xfacc15, 0xa855f7];
@@ -1417,7 +1606,7 @@
             document.getElementById('btn-horn').addEventListener('touchstart', trigHorn, { passive: false });
             document.getElementById('btn-horn').addEventListener('mousedown', trigHorn);
 
-            var trainBtns = document.querySelectorAll('.train-btn');
+            var trainBtns = document.querySelectorAll('#train-selector .train-btn');
             trainBtns.forEach(function(btn) {
                 var pick = function(e) {
                     e.preventDefault();
@@ -1454,6 +1643,8 @@
                 if (e.code === 'ArrowDown' || e.code === 'KeyS') state.brake = false;
             });
 
+
+
             function onResize() {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
@@ -1466,12 +1657,31 @@
             var lastTime = performance.now();
             var camTarget = new THREE.Vector3(), camLook = new THREE.Vector3();
 
+            function cleanupOldChunks() {
+                var cutoffS = state.s - 220;
+                while (chunks.length > 0 && chunks[0].endS < cutoffS) {
+                    var old = chunks.shift();
+                    scene.remove(old.group);
+                    if (old.turbines && old.turbines.length > 0) {
+                        old.turbines.forEach(function(h) {
+                            var idx = turbines.indexOf(h);
+                            if (idx >= 0) turbines.splice(idx, 1);
+                        });
+                    }
+                }
+                while (trackSamples.length > 2 && trackSamples[0].s < cutoffS - 20) {
+                    trackSamples.shift();
+                }
+                while (stations.length > 0 && stations[0].s < cutoffS) stations.shift();
+                while (crossings.length > 0 && crossings[0].s < cutoffS) crossings.shift();
+                while (tunnels.length > 0 && tunnels[0].endS < cutoffS) tunnels.shift();
+            }
+
             function animate(now) {
                 requestAnimationFrame(animate);
                 var dt = Math.min(0.05, (now - lastTime) / 1000);
                 lastTime = now;
 
-                clouds.forEach(function(c) { c.position.x += 1.4 * dt; if (c.position.x > 260) c.position.x = -260; });
                 turbines.forEach(function(hub) { hub.rotation.z -= 1.1 * dt; });
 
                 if (state.gas) state.speed += 18 * dt;
@@ -1481,20 +1691,53 @@
                     if (Math.abs(state.speed) < 0.15) state.speed = 0;
                 }
                 state.speed = Math.max(-state.maxSpeed * 0.55, Math.min(state.maxSpeed, state.speed));
-                state.progress = (state.progress + (state.speed * dt) / TRACK_LENGTH + 1) % 1;
+                state.s += state.speed * dt;
+
+                // Bezpečný limit při couvání, aby vlak necouvl mimo načtenou trať
+                var minS = (trackSamples.length > 0 ? trackSamples[0].s : 0) + 34;
+                if (state.s < minS) { state.s = minS; state.speed = Math.max(0, state.speed); }
+
+                // Nekonečné dopředné generování & úklid starých úseků za vlakem
+                while (genS - state.s < 460) {
+                    generateChunk();
+                }
+                cleanupOldChunks();
 
                 var units = trains[state.trainType];
-                var carGap = 9.4 / TRACK_LENGTH;
+                var carGap = 9.4;
                 for (var ui = 0; ui < units.length; ui++) {
-                    var tUnit = ((state.progress - carGap * ui) % 1 + 1) % 1;
-                    alignOnTrack(units[ui], tUnit, 0.38);
+                    alignObjAtS(units[ui], state.s - carGap * ui, 0.38);
                 }
 
+                var loco = units[0];
+                var locoSp = sampleTrackAtS(state.s);
+                var curTan = locoSp.tan;
+
+                // Země a mraky hladce sledují vlak (textura trávy drží světové souřadnice)
+                ground.position.x = loco.position.x;
+                ground.position.z = loco.position.z;
+                grassTex.offset.x = (loco.position.x / GROUND_SIZE) * 60;
+                grassTex.offset.y = -(loco.position.z / GROUND_SIZE) * 60;
+
+                // Světlo a stín sledují lokomotivu
+                sun.position.set(loco.position.x + 140, 210, loco.position.z + 100);
+                sun.target.position.copy(loco.position);
+                sun.target.updateMatrixWorld();
+
+                // Mraky se vznášejí kolem vlaku
+                clouds.forEach(function(c) {
+                    c.position.x += 1.4 * dt;
+                    if (c.position.x - loco.position.x > 260) c.position.x -= 520;
+                    if (c.position.x - loco.position.x < -260) c.position.x += 520;
+                    if (c.position.z - loco.position.z > 260) c.position.z -= 520;
+                    if (c.position.z - loco.position.z < -260) c.position.z += 520;
+                });
+
                 if (state.trainType === 'steam') {
-                    state.smokeTimer += dt * (1 + Math.abs(state.speed) * 0.25);
-                    if (state.smokeTimer > 0.2) {
+                    state.smokeTimer += dt * (1 + Math.abs(state.speed) * 0.22);
+                    if (state.smokeTimer > 0.26) {
                         state.smokeTimer = 0;
-                        spawnSmoke(units[0].position);
+                        spawnSmoke(loco, curTan);
                         if (Math.abs(state.speed) > 1.5) Sound.playChug();
                     }
                 }
@@ -1502,9 +1745,8 @@
                 var anyBoarding = false;
                 stations.forEach(function(st) {
                     if (st.cooldown > 0) st.cooldown -= dt;
-                    var dist = Math.abs(state.progress - st.t);
-                    dist = Math.min(dist, 1 - dist);
-                    if (dist < (14 / TRACK_LENGTH) && Math.abs(state.speed) < 0.9 && st.cooldown <= 0) {
+                    var dist = Math.abs(state.s - st.s);
+                    if (dist < 14 && Math.abs(state.speed) < 0.9 && st.cooldown <= 0) {
                         anyBoarding = true;
                         st.boardTimer += dt;
                         statusPill.classList.add('visible');
@@ -1521,13 +1763,13 @@
                         st.people.forEach(function(p) { p.position.y = 0.95; });
                     }
                 });
-                if (!anyBoarding) statusPill.classList.remove('visible');
+                if (!anyBoarding && statusPill.textContent.indexOf('nástup') >= 0) {
+                    statusPill.classList.remove('visible');
+                }
 
                 var blink = Math.floor(now / 260) % 2 === 0;
                 crossings.forEach(function(cr) {
-                    var dist = Math.abs(state.progress - cr.t);
-                    dist = Math.min(dist, 1 - dist);
-                    cr.closed = dist < (32 / TRACK_LENGTH);
+                    cr.closed = Math.abs(state.s - cr.s) < 38;
                     cr.bars.forEach(function(b) {
                         b.piv.rotation.x += ((cr.closed ? 0 : b.side * 1.15) - b.piv.rotation.x) * Math.min(1, dt * 6);
                     });
@@ -1537,8 +1779,8 @@
                     var stopNear = cr.closed && Math.abs(cr.carX) < 11 && Math.abs(cr.carX) > 5.0;
                     if (!stopNear) {
                         cr.carX += cr.carDir * 7.2 * dt;
-                        if (cr.carX > 22) cr.carDir = -1;
-                        if (cr.carX < -22) cr.carDir = 1;
+                        if (cr.carX > 26) cr.carDir = -1;
+                        if (cr.carX < -26) cr.carDir = 1;
                     }
                     cr.car.position.x = cr.carX;
                     cr.car.position.z = cr.carDir > 0 ? 1.9 : -1.9;
@@ -1547,9 +1789,14 @@
 
                 for (var si = smokeParticles.length - 1; si >= 0; si--) {
                     var sp = smokeParticles[si];
-                    sp.life -= dt; sp.mesh.position.y += 4.5 * dt;
-                    sp.mesh.scale.setScalar(1 + (1 - sp.life / sp.maxLife) * 2.4);
-                    sp.mesh.material.opacity = Math.max(0, (sp.life / sp.maxLife) * 0.72);
+                    sp.life -= dt;
+                    sp.mesh.position.y += 3.8 * dt;
+                    sp.mesh.position.x += sp.vx * dt;
+                    sp.mesh.position.z += sp.vz * dt;
+                    sp.mesh.scale.setScalar(1 + (1 - sp.life / sp.maxLife) * 1.45);
+                    var camDist = sp.mesh.position.distanceTo(camera.position);
+                    var camFade = Math.min(1, Math.max(0, (camDist - 5) / 10));
+                    sp.mesh.material.opacity = Math.max(0, (sp.life / sp.maxLife) * 0.48 * camFade);
                     if (sp.life <= 0) { scene.remove(sp.mesh); smokeParticles.splice(si, 1); }
                 }
                 for (var ci = confetti.length - 1; ci >= 0; ci--) {
@@ -1560,19 +1807,28 @@
                     if (cf.life <= 0 || cf.mesh.position.y < 0.1) { scene.remove(cf.mesh); confetti.splice(ci, 1); }
                 }
 
-                var loco = units[0];
-                var tan = trackCurve.getTangentAt(state.progress);
-                var backDist = 23;
+                var inTunnel = false;
+                for (var tni = 0; tni < tunnels.length; tni++) {
+                    var tn = tunnels[tni];
+                    if (state.s >= tn.startS - 18 && state.s <= tn.endS + 26) {
+                        inTunnel = true;
+                        break;
+                    }
+                }
+                var backDist = inTunnel ? 13.5 : 23;
+                var camHeight = inTunnel ? 6.2 : 12.2;
+                var lookAhead = inTunnel ? 10 : 6;
+                var lookHeight = inTunnel ? 3.2 : 2.8;
                 camTarget.set(
-                    loco.position.x - tan.x * backDist,
-                    loco.position.y + 12.2,
-                    loco.position.z - tan.z * backDist
+                    loco.position.x - curTan.x * backDist,
+                    loco.position.y + camHeight,
+                    loco.position.z - curTan.z * backDist
                 );
-                camera.position.lerp(camTarget, Math.min(1, dt * 4.5));
+                camera.position.lerp(camTarget, Math.min(1, dt * (inTunnel ? 6.5 : 4.5)));
                 camLook.set(
-                    loco.position.x + tan.x * 6,
-                    loco.position.y + 2.8,
-                    loco.position.z + tan.z * 6
+                    loco.position.x + curTan.x * lookAhead,
+                    loco.position.y + lookHeight,
+                    loco.position.z + curTan.z * lookAhead
                 );
                 camera.lookAt(camLook);
 
