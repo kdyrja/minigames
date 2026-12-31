@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Moje 3D Farma">
+    <title>Moje 3D Farma</title>
+    <!-- Klasický script tag pro plnou kompatibilitu s Firefoxem i Safari (bez ES modulů) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            touch-action: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #7bc9ff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Chybový banner, pokud se nenačte Three.js nebo WebGL */
+        #error-banner {
+            display: none;
+            position: fixed;
+            inset: 20px;
+            background: rgba(254, 242, 242, 0.97);
+            border: 5px solid #dc2626;
+            border-radius: 24px;
+            padding: 28px;
+            z-index: 9999;
+            color: #7f1d1d;
+            text-align: center;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+            touch-action: auto;
+        }
+        #error-banner.visible { display: flex; }
+        #error-banner h2 { margin: 0; font-size: 26px; }
+        #error-banner p { margin: 0; font-size: 17px; max-width: 560px; line-height: 1.5; }
+        #error-detail {
+            background: #fee2e2;
+            padding: 10px 16px;
+            border-radius: 12px;
+            font-family: monospace;
+            font-size: 13px;
+            word-break: break-word;
+            max-width: 90%;
+        }
+
+        /* Horní lišta */
+        #top-bar {
+            position: fixed;
+            top: max(10px, env(safe-area-inset-top));
+            left: max(10px, env(safe-area-inset-left));
+            right: max(10px, env(safe-area-inset-right));
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            pointer-events: none;
+            z-index: 20;
+        }
+        .hud-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            pointer-events: auto;
+        }
+        .score-pill {
+            background: rgba(255, 255, 255, 0.93);
+            border: 3px solid #f59e0b;
+            border-radius: 999px;
+            padding: 6px 12px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 19px;
+            font-weight: 800;
+            color: #92400e;
+            box-shadow: 0 5px 12px rgba(0, 0, 0, 0.16);
+        }
+        .score-pill.bales { border-color: #eab308; color: #854d0e; }
+
+        /* Přepínač strojů */
+        #vehicle-selector {
+            display: flex;
+            gap: 6px;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            max-width: 64vw;
+            padding: 2px;
+        }
+        .vehicle-btn {
+            background: rgba(255, 255, 255, 0.92);
+            border: 3px solid #ffffff;
+            border-radius: 18px;
+            padding: 6px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-width: 62px;
+            cursor: pointer;
+            box-shadow: 0 5px 12px rgba(0, 0, 0, 0.16);
+            transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+        }
+        .vehicle-btn .icon { font-size: 24px; line-height: 1; }
+        .vehicle-btn .label {
+            font-size: 11px;
+            font-weight: 800;
+            color: #1e293b;
+            margin-top: 2px;
+            white-space: nowrap;
+        }
+        .vehicle-btn.active {
+            border-color: #22c55e;
+            background: #dcfce7;
+            transform: scale(1.06);
+        }
+        .vehicle-btn:active { transform: scale(0.93); }
+
+        /* Tlačítko Náklon */
+        .tilt-btn {
+            background: rgba(255, 255, 255, 0.93);
+            border: 3px solid #3b82f6;
+            border-radius: 999px;
+            padding: 8px 13px;
+            font-size: 14px;
+            font-weight: 800;
+            color: #1d4ed8;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            box-shadow: 0 5px 12px rgba(0, 0, 0, 0.16);
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .tilt-btn.active { background: #2563eb; color: #ffffff; }
+
+        /* Stavová bublina uprostřed nahoře */
+        #status-pill {
+            position: fixed;
+            top: max(76px, calc(env(safe-area-inset-top) + 64px));
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95);
+            border: 3px solid #eab308;
+            border-radius: 999px;
+            padding: 6px 18px;
+            font-size: 17px;
+            font-weight: 800;
+            color: #854d0e;
+            box-shadow: 0 5px 14px rgba(0, 0, 0, 0.16);
+            z-index: 15;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            pointer-events: none;
+        }
+        #status-pill.visible { display: flex; }
+        #status-pill.transfer {
+            border-color: #22c55e;
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        /* Spodní ovládání */
+        #controls-bottom {
+            position: fixed;
+            bottom: max(16px, env(safe-area-inset-bottom));
+            left: max(16px, env(safe-area-inset-left));
+            right: max(16px, env(safe-area-inset-right));
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            pointer-events: none;
+            z-index: 20;
+        }
+        .control-cluster {
+            display: flex;
+            align-items: flex-end;
+            gap: 12px;
+            pointer-events: auto;
+        }
+        .steer-btn {
+            width: 82px;
+            height: 82px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.48);
+            border: 4px solid rgba(255, 255, 255, 0.9);
+            font-size: 36px;
+            color: #1e293b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            cursor: pointer;
+        }
+        .steer-btn.pressed { background: rgba(255, 255, 255, 0.92); transform: scale(0.92); }
+
+        .fun-cluster {
+            display: flex;
+            gap: 12px;
+            pointer-events: auto;
+            margin-bottom: 6px;
+            align-items: center;
+        }
+        .fun-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            border: 4px solid #ffffff;
+            font-size: 30px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 7px 16px rgba(0, 0, 0, 0.22);
+            cursor: pointer;
+        }
+        .fun-btn:active, .fun-btn.pressed { transform: scale(0.9); }
+        #btn-horn { background: linear-gradient(145deg, #fde047, #f59e0b); }
+        #btn-beacon { background: linear-gradient(145deg, #fb923c, #ea580c); opacity: 0.8; }
+        #btn-beacon.active {
+            opacity: 1;
+            box-shadow: 0 0 24px #fb923c, 0 8px 18px rgba(0, 0, 0, 0.25);
+            animation: pulse-beacon 0.55s infinite alternate;
+        }
+        @keyframes pulse-beacon {
+            from { transform: scale(1); }
+            to { transform: scale(1.08); }
+        }
+
+        .pedal-brake {
+            width: 80px;
+            height: 88px;
+            border-radius: 22px;
+            background: linear-gradient(180deg, #fb923c, #ea580c);
+            border: 4px solid #ffffff;
+            color: #ffffff;
+            font-size: 28px;
+            font-weight: 900;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25);
+            cursor: pointer;
+        }
+        .pedal-gas {
+            width: 114px;
+            height: 130px;
+            border-radius: 28px;
+            background: linear-gradient(180deg, #4ade80, #16a34a);
+            border: 5px solid #ffffff;
+            color: #ffffff;
+            font-size: 40px;
+            font-weight: 900;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 22px rgba(0, 0, 0, 0.28);
+            cursor: pointer;
+        }
+        .pedal-label { font-size: 14px; font-weight: 900; letter-spacing: 0.5px; margin-top: 2px; }
+        .pedal-brake.pressed, .pedal-gas.pressed { transform: scale(0.92) translateY(4px); filter: brightness(0.95); }
+
+        #horn-wave {
+            position: fixed;
+            top: 50%; left: 50%;
+            width: 80px; height: 80px;
+            margin: -40px 0 0 -40px;
+            border-radius: 50%;
+            border: 8px solid rgba(253, 224, 71, 0.9);
+            pointer-events: none;
+            opacity: 0;
+            transform: scale(0.5);
+            z-index: 10;
+        }
+        #horn-wave.animate { animation: wave-burst 0.5s ease-out forwards; }
+        @keyframes wave-burst {
+            0% { opacity: 0.95; transform: scale(0.5); }
+            100% { opacity: 0; transform: scale(4.5); }
+        }
+
+        @media (max-width: 880px) {
+            .vehicle-btn { min-width: 48px; padding: 5px 6px; }
+            .vehicle-btn .icon { font-size: 20px; }
+            .vehicle-btn .label { display: none; }
+            .score-pill { font-size: 15px; padding: 5px 9px; }
+            .tilt-btn { padding: 6px 10px; font-size: 12px; }
+            .steer-btn { width: 66px; height: 66px; font-size: 30px; }
+            .fun-btn { width: 58px; height: 58px; font-size: 24px; }
+            .pedal-gas { width: 92px; height: 108px; font-size: 34px; }
+            .pedal-brake { width: 64px; height: 74px; font-size: 24px; }
+        }
+
+        /* Startovní obrazovka (zvuk + náklon jedním klepnutím) */
+        #start-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            background: rgba(20, 45, 25, 0.65);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+        }
+        #start-overlay.hidden {
+            display: none;
+        }
+        #start-title {
+            font-size: 40px;
+            font-weight: 900;
+            color: #ffffff;
+            text-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+            letter-spacing: 1px;
+        }
+        #start-btn {
+            padding: 28px 68px;
+            font-size: 42px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            color: #ffffff;
+            background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+            border: 5px solid #ffffff;
+            border-radius: 34px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #start-btn:active {
+            transform: scale(0.95);
+        }
+        #start-hint {
+            font-size: 16px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.9);
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Startovní obrazovka -->
+    <div id="start-overlay">
+        <div id="start-title">Moje 3D Farma</div>
+        <button id="start-btn" type="button">🚜 HRÁT</button>
+        <div id="start-hint">Zapne zvuk i ovládání náklonem</div>
+    </div>
+
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Chybový banner -->
+    <div id="error-banner">
+        <h2>⚠️ 3D grafiku se nepodařilo spustit</h2>
+        <p>Zkontroluj prosím připojení k internetu (kvůli načtení 3D knihovny Three.js) a ujisti se, že má prohlížeč zapnutou hardwarovou akceleraci / WebGL.</p>
+        <div id="error-detail">Neznámá chyba</div>
+    </div>
+
+    <!-- Horní lišta -->
+    <div id="top-bar">
+        <div class="hud-group">
+            <div class="score-pill" title="Obilí v silu">
+                <span>🌾</span><span id="score-grain">0</span>
+            </div>
+            <div class="score-pill bales" title="Balíky">
+                <span>🟨</span><span id="score-bales">0</span>
+            </div>
+        </div>
+
+        <div class="hud-group" id="vehicle-selector">
+            <button class="vehicle-btn active" data-actor="tractor"><span class="icon">🚜</span><span class="label">Traktor</span></button>
+            <button class="vehicle-btn" data-actor="combine"><span class="icon">🌾</span><span class="label">Kombajn</span></button>
+            <button class="vehicle-btn" data-actor="baler"><span class="icon">🟨</span><span class="label">Balíkovač</span></button>
+            <button class="vehicle-btn" data-actor="truck"><span class="icon">🚚</span><span class="label">Náklaďák</span></button>
+            <button class="vehicle-btn" data-actor="farmer"><span class="icon">🚶</span><span class="label">Farmář</span></button>
+            <button class="vehicle-btn" data-actor="horse"><span class="icon">🐴</span><span class="label">Kůň</span></button>
+        </div>
+
+        <div class="hud-group">
+            <button class="tilt-btn" id="btn-tilt"><span>📱</span><span id="tilt-label">Náklon</span></button>
+        </div>
+    </div>
+
+    <div id="status-pill"><span id="status-icon">🌾</span><span id="status-text">0</span></div>
+    <div id="horn-wave"></div>
+
+    <!-- Spodní ovládání -->
+    <div id="controls-bottom">
+        <div class="control-cluster">
+            <button class="steer-btn" id="btn-left" aria-label="Vlevo">⬅️</button>
+            <button class="steer-btn" id="btn-right" aria-label="Vpravo">➡️</button>
+        </div>
+        <div class="fun-cluster">
+            <button class="fun-btn" id="btn-horn" aria-label="Klakson"><span id="horn-icon">🎺</span></button>
+            <button class="fun-btn" id="btn-beacon" aria-label="Maják"><span>🚨</span></button>
+        </div>
+        <div class="control-cluster">
+            <button class="pedal-brake" id="btn-brake" aria-label="Zpět"><span>⏪</span><span class="pedal-label">ZPĚT</span></button>
+            <button class="pedal-gas" id="btn-gas" aria-label="Plyn"><span>⬆️</span><span class="pedal-label">PLYN</span></button>
+        </div>
+    </div>
+
+    <script>
+        function showFatalError(msg) {
+            var banner = document.getElementById('error-banner');
+            var detail = document.getElementById('error-detail');
+            if (detail) detail.textContent = String(msg);
+            if (banner) banner.classList.add('visible');
+        }
+
+        // Globální ochrana před tichou chybou
+        window.addEventListener('error', function(e) {
+            showFatalError((e && e.message) ? e.message : 'Neočekávaná chyba skriptu.');
+        });
+
+        window.onload = function() {
+            if (typeof THREE === 'undefined') {
+                showFatalError('Knihovna Three.js se nenačetla. Zkontroluj internet nebo blokování skriptů v prohlížeči.');
+                return;
+            }
+
+            try {
+                initGame();
+            } catch (err) {
+                showFatalError(err && err.message ? err.message : err);
+            }
+        };
+
+        function initGame() {
+            // ---------- 1. ZVUKOVÝ ENGINE (Web Audio API) ----------
+            var Sound = {
+                ctx: null, engineOsc: null, engineGain: null, initialized: false,
+                lastHoof: 0, lastPour: 0,
+                init: function() {
+                    if (this.initialized) return;
+                    try {
+                        var AC = window.AudioContext || window.webkitAudioContext;
+                        if (!AC) return;
+                        this.ctx = new AC();
+                        this.engineOsc = this.ctx.createOscillator();
+                        this.engineOsc.type = 'sawtooth';
+                        this.engineOsc.frequency.value = 50;
+                        var f = this.ctx.createBiquadFilter();
+                        f.type = 'lowpass'; f.frequency.value = 175;
+                        this.engineGain = this.ctx.createGain();
+                        this.engineGain.gain.value = 0.0;
+                        this.engineOsc.connect(f); f.connect(this.engineGain); this.engineGain.connect(this.ctx.destination);
+                        this.engineOsc.start();
+                        this.initialized = true;
+                    } catch (e) {}
+                },
+                resume: function() {
+                    if (!this.initialized) this.init();
+                    else if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+                },
+                updateEngine: function(ratio, type) {
+                    if (!this.initialized || !this.engineOsc) return;
+                    var now = this.ctx.currentTime;
+                    if (type === 'farmer' || type === 'horse') {
+                        this.engineGain.gain.setTargetAtTime(0.0, now, 0.08);
+                        return;
+                    }
+                    var base = type === 'truck' ? 40 : (type === 'combine' ? 46 : (type === 'baler' ? 50 : 54));
+                    this.engineOsc.frequency.setTargetAtTime(base + Math.abs(ratio) * 60, now, 0.08);
+                    this.engineGain.gain.setTargetAtTime(0.02 + Math.abs(ratio) * 0.03, now, 0.08);
+                },
+                playHorn: function(type) {
+                    this.resume();
+                    if (!this.ctx) return;
+                    var now = this.ctx.currentTime;
+                    if (type === 'horse') { this.playAnimal('neigh'); return; }
+                    if (type === 'farmer') {
+                        var o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                        o.type = 'sine'; o.frequency.setValueAtTime(620, now); o.frequency.linearRampToValueAtTime(900, now + 0.14);
+                        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.09, now + 0.03); g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                        o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.32);
+                        return;
+                    }
+                    var freqs = type === 'truck' ? [155, 210] : [type === 'combine' ? 310 : 380];
+                    freqs.forEach(function(fr) {
+                        var o = Sound.ctx.createOscillator(), g = Sound.ctx.createGain(), f = Sound.ctx.createBiquadFilter();
+                        o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 1100;
+                        o.frequency.setValueAtTime(fr, now);
+                        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.09, now + 0.03);
+                        g.gain.setValueAtTime(0.09, now + 0.25); g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+                        o.connect(f); f.connect(g); g.connect(Sound.ctx.destination); o.start(now); o.stop(now + 0.45);
+                    });
+                },
+                playAnimal: function(type) {
+                    this.resume(); if (!this.ctx) return;
+                    var now = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
+                    f.type = 'lowpass'; f.frequency.value = 1400;
+                    if (type === 'cow') {
+                        o.type = 'sawtooth'; o.frequency.setValueAtTime(140, now); o.frequency.linearRampToValueAtTime(110, now + 0.55);
+                        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.11, now + 0.08); g.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+                    } else if (type === 'sheep') {
+                        o.type = 'triangle'; o.frequency.setValueAtTime(420, now); o.frequency.setValueAtTime(460, now + 0.1); o.frequency.setValueAtTime(415, now + 0.2);
+                        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.11, now + 0.04); g.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                    } else if (type === 'pig') {
+                        o.type = 'sawtooth'; f.frequency.value = 600; o.frequency.setValueAtTime(175, now); o.frequency.linearRampToValueAtTime(110, now + 0.15);
+                        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.1, now + 0.03); g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+                    } else if (type === 'chicken') {
+                        o.type = 'square'; o.frequency.setValueAtTime(700, now); o.frequency.linearRampToValueAtTime(920, now + 0.07);
+                        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.06, now + 0.02); g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    } else {
+                        o.type = 'sawtooth'; f.frequency.value = 1800; o.frequency.setValueAtTime(520, now); o.frequency.linearRampToValueAtTime(980, now + 0.18); o.frequency.linearRampToValueAtTime(480, now + 0.44);
+                        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.09, now + 0.05); g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+                    }
+                    o.connect(f); f.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.65);
+                },
+                playHoof: function(nowMs) {
+                    if (!this.ctx || nowMs - this.lastHoof < 210) return;
+                    this.lastHoof = nowMs;
+                    var now = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                    o.type = 'triangle'; o.frequency.setValueAtTime(160, now); o.frequency.exponentialRampToValueAtTime(65, now + 0.06);
+                    g.gain.setValueAtTime(0.08, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                    o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.08);
+                },
+                playPourTick: function(nowMs) {
+                    if (!this.ctx || nowMs - this.lastPour < 130) return;
+                    this.lastPour = nowMs;
+                    var now = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                    o.type = 'sine'; o.frequency.setValueAtTime(320 + Math.random() * 200, now);
+                    g.gain.setValueAtTime(0.035, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.1);
+                },
+                playPop: function(high) {
+                    if (!this.ctx) return;
+                    var now = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                    o.type = 'triangle';
+                    o.frequency.setValueAtTime(high ? 380 : 260, now);
+                    o.frequency.exponentialRampToValueAtTime(high ? 740 : 520, now + 0.12);
+                    g.gain.setValueAtTime(0.1, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                    o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.17);
+                },
+                playFanfare: function() {
+                    if (!this.ctx) return;
+                    var now = this.ctx.currentTime;
+                    [523.25, 659.25, 783.99, 1046.5].forEach(function(fr, i) {
+                        var o = Sound.ctx.createOscillator(), g = Sound.ctx.createGain();
+                        o.type = 'triangle'; var t = now + i * 0.09;
+                        o.frequency.setValueAtTime(fr, t);
+                        g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.12, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+                        o.connect(g); g.connect(Sound.ctx.destination); o.start(t); o.stop(t + 0.38);
+                    });
+                },
+                playClick: function() {
+                    this.resume(); if (!this.ctx) return;
+                    var now = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                    o.type = 'sine'; o.frequency.setValueAtTime(520, now); o.frequency.exponentialRampToValueAtTime(760, now + 0.06);
+                    g.gain.setValueAtTime(0.08, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                    o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.09);
+                }
+            };
+
+            // ---------- 2. TEXTURY ----------
+            function createGrassTexture() {
+                var c = document.createElement('canvas'); c.width = 256; c.height = 256;
+                var ctx = c.getContext('2d');
+                ctx.fillStyle = '#5eb846'; ctx.fillRect(0, 0, 256, 256);
+                for (var i = 0; i < 600; i++) {
+                    ctx.fillStyle = Math.random() > 0.5 ? '#52a63d' : '#70cf53';
+                    ctx.fillRect(Math.random() * 256, Math.random() * 256, 5, 6);
+                }
+                var t = new THREE.CanvasTexture(c);
+                t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(28, 28);
+                return t;
+            }
+            function createSoilTexture() {
+                var c = document.createElement('canvas'); c.width = 256; c.height = 256;
+                var ctx = c.getContext('2d');
+                ctx.fillStyle = '#8b5e34'; ctx.fillRect(0, 0, 256, 256);
+                for (var y = 0; y < 256; y += 18) {
+                    ctx.fillStyle = '#734a25'; ctx.fillRect(0, y, 256, 8);
+                    ctx.fillStyle = '#a17142'; ctx.fillRect(0, y + 8, 256, 4);
+                }
+                var t = new THREE.CanvasTexture(c);
+                t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4);
+                return t;
+            }
+            function createRoadTexture() {
+                var c = document.createElement('canvas'); c.width = 128; c.height = 128;
+                var ctx = c.getContext('2d');
+                ctx.fillStyle = '#d9b57e'; ctx.fillRect(0, 0, 128, 128);
+                for (var i = 0; i < 200; i++) {
+                    ctx.fillStyle = Math.random() > 0.5 ? '#c79f66' : '#e8c997';
+                    ctx.fillRect(Math.random() * 128, Math.random() * 128, 3, 3);
+                }
+                var t = new THREE.CanvasTexture(c);
+                t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 2);
+                return t;
+            }
+
+            // ---------- 3. STAV HRY ----------
+            var state = {
+                scoreGrain: 0,
+                scoreBales: 0,
+                activeActor: 'tractor',
+                beaconOn: false,
+                gas: false, brake: false, left: false, right: false,
+                tiltEnabled: false, tiltZero: null, tiltValue: 0,
+                particles: [], confetti: [], transferParticles: [],
+                balesInWorld: [], animals: [],
+                balerProgress: 0,
+                unloadCooldown: 0, barnCooldown: 0, truckTipTimer: 0,
+                transferActive: false, transferTimer: 0
+            };
+
+            var grainEl = document.getElementById('score-grain');
+            var balesEl = document.getElementById('score-bales');
+            var statusPill = document.getElementById('status-pill');
+            var statusIcon = document.getElementById('status-icon');
+            var statusText = document.getElementById('status-text');
+            var hornWave = document.getElementById('horn-wave');
+            var hornIcon = document.getElementById('horn-icon');
+
+            // ---------- 4. THREE.JS SCÉNA ----------
+            var canvas = document.getElementById('game-canvas');
+            var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            var scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x6ec3ff);
+            scene.fog = new THREE.Fog(0x9dd8ff, 120, 290);
+
+            var camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.5, 380);
+
+            scene.add(new THREE.HemisphereLight(0xf0faff, 0x569c3c, 0.92));
+            var sunLight = new THREE.DirectionalLight(0xfff4d1, 1.15);
+            sunLight.position.set(70, 95, 55);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 1024;
+            sunLight.shadow.mapSize.height = 1024;
+            var d = 115;
+            sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+            scene.add(sunLight);
+
+            // Slunce a mraky
+            var sunMesh = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+            sunMesh.position.set(110, 105, -120);
+            scene.add(sunMesh);
+
+            var clouds = [];
+            function addCloud(x, y, z, s) {
+                var g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                var p1 = new THREE.Mesh(new THREE.SphereGeometry(4, 10, 10), m);
+                var p2 = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 10), m); p2.position.set(3.4, -0.4, 0);
+                var p3 = new THREE.Mesh(new THREE.SphereGeometry(2.8, 10, 10), m); p3.position.set(-3.2, -0.5, 0.3);
+                g.add(p1, p2, p3); g.position.set(x, y, z); g.scale.setScalar(s);
+                scene.add(g); clouds.push(g);
+            }
+            addCloud(-65, 54, -75, 1.5); addCloud(40, 60, -85, 1.3); addCloud(-80, 50, 42, 1.2); addCloud(78, 56, 48, 1.4);
+
+            // ---------- 5. PROSTŘEDÍ (240x240, KOPCE, HORY, BUDOVY, STROMY) ----------
+            var WORLD_LIMIT = 112;
+            var ground = new THREE.Mesh(new THREE.PlaneGeometry(340, 340), new THREE.MeshLambertMaterial({ map: createGrassTexture() }));
+            ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Vzdálené zelené kopce a zasněžené vrcholky
+            function addMountain(x, z, r, h, snowy) {
+                var m = new THREE.Mesh(
+                    new THREE.ConeGeometry(r, h, 7),
+                    new THREE.MeshLambertMaterial({ color: 0x5d9c38, flatShading: true })
+                );
+                m.position.set(x, h / 2 - 2, z);
+                scene.add(m);
+                if (snowy) {
+                    var cap = new THREE.Mesh(
+                        new THREE.ConeGeometry(r * 0.36, h * 0.34, 7),
+                        new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true })
+                    );
+                    cap.position.set(x, h * 0.82 - 2, z);
+                    scene.add(cap);
+                }
+            }
+            addMountain(-140, -150, 58, 52, true);
+            addMountain(-55, -165, 48, 38, false);
+            addMountain(40, -165, 62, 56, true);
+            addMountain(145, -145, 52, 42, false);
+            addMountain(-160, 10, 50, 36, false);
+            addMountain(160, 20, 54, 44, true);
+
+            // Cesty
+            var roadMat = new THREE.MeshLambertMaterial({ map: createRoadTexture() });
+            function addRoad(x, z, w, h) {
+                var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), roadMat);
+                m.rotation.x = -Math.PI / 2; m.position.set(x, 0.04, z); m.receiveShadow = true;
+                scene.add(m);
+            }
+            addRoad(0, 0, 11, 215);
+            addRoad(0, 0, 215, 11);
+            addRoad(0, -68, 136, 9);
+
+            // Ploty
+            var fenceMat = new THREE.MeshLambertMaterial({ color: 0x9c6644 });
+            function buildFence(x1, z1, x2, z2, posts) {
+                for (var i = 0; i <= posts; i++) {
+                    var t = i / posts;
+                    var post = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.7, 0.85), fenceMat);
+                    post.position.set(x1 + (x2 - x1) * t, 1.35, z1 + (z2 - z1) * t);
+                    post.castShadow = true; scene.add(post);
+                }
+                var len = Math.hypot(x2 - x1, z2 - z1), ang = Math.atan2(x2 - x1, z2 - z1);
+                [0.9, 1.85].forEach(function(h) {
+                    var r = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, len), fenceMat);
+                    r.position.set((x1 + x2) / 2, h, (z1 + z2) / 2); r.rotation.y = ang;
+                    scene.add(r);
+                });
+            }
+            var F = WORLD_LIMIT + 4;
+            buildFence(-F, -F, F, -F, 18); buildFence(F, -F, F, F, 18);
+            buildFence(F, F, -F, F, 18); buildFence(-F, F, -F, -F, 18);
+
+            // Velká šedá hala / hangár s modrými vraty a okny
+            function createWarehouse(x, z) {
+                var g = new THREE.Group();
+                var body = new THREE.Mesh(new THREE.BoxGeometry(24, 10, 14), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+                body.position.y = 5; body.castShadow = true; body.receiveShadow = true; g.add(body);
+                var roof = new THREE.Mesh(new THREE.BoxGeometry(25.2, 1.4, 15.6), new THREE.MeshLambertMaterial({ color: 0x475569 }));
+                roof.position.y = 10.6; roof.castShadow = true; g.add(roof);
+                // Střešní ventilátory
+                [-7, 0, 7].forEach(function(vx) {
+                    var vent = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 1.6, 8), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+                    vent.position.set(vx, 12, 0); g.add(vent);
+                });
+                // Modrá vrata
+                var door = new THREE.Mesh(new THREE.BoxGeometry(7.2, 6.2, 0.3), new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }));
+                door.position.set(0, 3.1, 7.05); g.add(door);
+                // Světle modrá okna
+                [-8, -5, 5, 8].forEach(function(wx) {
+                    var win = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.2, 0.3), new THREE.MeshLambertMaterial({ color: 0x7dd3fc }));
+                    win.position.set(wx, 6.6, 7.05); g.add(win);
+                });
+                g.position.set(x, 0, z); scene.add(g);
+            }
+            createWarehouse(-56, -86);
+
+            // Červená stodola s bílým lemováním a modrou střechou
+            function createBarn(x, z) {
+                var g = new THREE.Group();
+                var body = new THREE.Mesh(new THREE.BoxGeometry(18, 10.5, 13), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+                body.position.y = 5.25; body.castShadow = true; g.add(body);
+                var roof = new THREE.Mesh(new THREE.ConeGeometry(14.5, 6.8, 4), new THREE.MeshLambertMaterial({ color: 0x1e40af, flatShading: true }));
+                roof.position.y = 13.8; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+                var doorFrame = new THREE.Mesh(new THREE.BoxGeometry(6.8, 6.8, 0.3), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+                doorFrame.position.set(0, 3.4, 6.52); g.add(doorFrame);
+                var door = new THREE.Mesh(new THREE.BoxGeometry(5.8, 6.0, 0.35), new THREE.MeshLambertMaterial({ color: 0x991b1b }));
+                door.position.set(0, 3.1, 6.55); g.add(door);
+                g.position.set(x, 0, z); scene.add(g);
+            }
+            createBarn(-20, -86);
+
+            // Vykládací zóna pro BALÍKY u stodoly
+            var BARN_DROP_POS = new THREE.Vector3(-20, 0, -68);
+            var BARN_DROP_RADIUS = 8.5;
+            var barnRing = new THREE.Mesh(new THREE.RingGeometry(7.4, 8.5, 32), new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide }));
+            barnRing.rotation.x = -Math.PI / 2; barnRing.position.set(BARN_DROP_POS.x, 0.09, BARN_DROP_POS.z); scene.add(barnRing);
+
+            // Dvojitá světle modro-stříbrná sila s žebříky
+            function createSilo(x, z) {
+                var g = new THREE.Group();
+                var body = new THREE.Mesh(new THREE.CylinderGeometry(5.1, 5.1, 18.5, 20), new THREE.MeshLambertMaterial({ color: 0xbae6fd }));
+                body.position.y = 9.25; body.castShadow = true; g.add(body);
+                [4, 8, 12, 16].forEach(function(hy) {
+                    var band = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 0.45, 20), new THREE.MeshLambertMaterial({ color: 0x64748b }));
+                    band.position.y = hy; g.add(band);
+                });
+                var dome = new THREE.Mesh(new THREE.SphereGeometry(5.1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+                dome.position.y = 18.5; g.add(dome);
+                var ladder = new THREE.Mesh(new THREE.BoxGeometry(0.9, 18, 0.3), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+                ladder.position.set(0, 9, 5.2); g.add(ladder);
+                g.position.set(x, 0, z); scene.add(g);
+            }
+            createSilo(16, -86); createSilo(29, -86);
+
+            // Vykládací zóna pro OBILÍ u sil
+            var SILO_DROP_POS = new THREE.Vector3(22.5, 0, -68);
+            var SILO_DROP_RADIUS = 8.5;
+            var siloRing = new THREE.Mesh(new THREE.RingGeometry(7.4, 8.5, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }));
+            siloRing.rotation.x = -Math.PI / 2; siloRing.position.set(SILO_DROP_POS.x, 0.09, SILO_DROP_POS.z); scene.add(siloRing);
+
+            // Větrný mlýn
+            var wmBlades = new THREE.Group();
+            (function() {
+                var wm = new THREE.Group();
+                var t = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 4.2, 16, 10), new THREE.MeshLambertMaterial({ color: 0xfef3c7 }));
+                t.position.y = 8; t.castShadow = true; wm.add(t);
+                var r = new THREE.Mesh(new THREE.ConeGeometry(3.2, 3.8, 10), new THREE.MeshLambertMaterial({ color: 0xb91c1c }));
+                r.position.y = 17.5; wm.add(r);
+                wmBlades.position.set(0, 14.5, 3.1);
+                for (var i = 0; i < 4; i++) {
+                    var pv = new THREE.Group(); pv.rotation.z = (i * Math.PI) / 2;
+                    var bl = new THREE.Mesh(new THREE.BoxGeometry(1.1, 7.6, 0.25), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+                    bl.position.y = 4.0; pv.add(bl); wmBlades.add(pv);
+                }
+                wm.add(wmBlades); wm.position.set(-84, 0, -82); scene.add(wm);
+            })();
+
+            // Modrý rybník s rákosím
+            var pond = new THREE.Mesh(new THREE.CircleGeometry(14, 24), new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
+            pond.rotation.x = -Math.PI / 2; pond.position.set(78, 0.06, -42); scene.add(pond);
+            var reedMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+            for (var ri = 0; ri < 14; ri++) {
+                var ang = (ri / 14) * Math.PI * 2;
+                var reed = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 2.8, 6), reedMat);
+                reed.position.set(78 + Math.cos(ang) * 14.2, 1.3, -42 + Math.sin(ang) * 14.2);
+                scene.add(reed);
+            }
+
+            // Stylizované low-poly stromy (dodecahedron/icosahedron koruny)
+            function createLowPolyTree(x, z, scale) {
+                var g = new THREE.Group();
+                var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.95, 4.0, 7), new THREE.MeshLambertMaterial({ color: 0x8b5a2b, flatShading: true }));
+                trunk.position.y = 2.0; trunk.castShadow = true; g.add(trunk);
+                var c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2, 0), new THREE.MeshLambertMaterial({ color: 0x22c55e, flatShading: true }));
+                c1.position.set(0, 5.8, 0); c1.castShadow = true; g.add(c1);
+                var c2 = new THREE.Mesh(new THREE.IcosahedronGeometry(2.3, 0), new THREE.MeshLambertMaterial({ color: 0x16a34a, flatShading: true }));
+                c2.position.set(1.8, 4.8, 0.9); c2.castShadow = true; g.add(c2);
+                var c3 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 0), new THREE.MeshLambertMaterial({ color: 0x4ade80, flatShading: true }));
+                c3.position.set(-1.6, 5.2, -1.0); c3.castShadow = true; g.add(c3);
+                g.position.set(x, 0, z); g.scale.setScalar(scale || 1); scene.add(g);
+            }
+            [[-96, -92, 1.3], [-94, -56, 1.15], [-98, 22, 1.25], [-94, 88, 1.3],
+             [95, -90, 1.3], [98, -22, 1.15], [96, 26, 1.25], [94, 92, 1.2],
+             [56, -94, 1.1], [-55, 98, 1.2], [52, 96, 1.15]].forEach(function(t) { createLowPolyTree(t[0], t[1], t[2]); });
+
+            // ---------- 6. ČTYŘI POLE & BALÍKY SLÁMY ----------
+            var soilTex = createSoilTexture();
+            var cropStalks = [];
+
+            function createField(cx, cz, w, d, type) {
+                var p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ map: soilTex }));
+                p.rotation.x = -Math.PI / 2; p.position.set(cx, 0.03, cz); p.receiveShadow = true; scene.add(p);
+                var step = 3.2;
+                var wheatMat = new THREE.MeshLambertMaterial({ color: type === 'barley' ? 0xfde047 : 0xeab308 });
+                var cornMat = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+                var cobMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+                for (var x = cx - w / 2 + 2; x <= cx + w / 2 - 2; x += step) {
+                    for (var z = cz - d / 2 + 2; z <= cz + d / 2 - 2; z += step) {
+                        var s;
+                        if (type === 'corn') {
+                            s = new THREE.Group();
+                            var stem = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.8, 0.6), cornMat); stem.position.y = 1.4;
+                            var cob = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.7, 0.45), cobMat); cob.position.set(0.32, 1.5, 0.2);
+                            s.add(stem, cob);
+                        } else {
+                            s = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.85, 1.5), wheatMat); s.position.y = 0.92;
+                        }
+                        s.position.x = x; s.position.z = z;
+                        s.userData = { harvested: false, regrowTimer: 0, type: type };
+                        scene.add(s); cropStalks.push(s);
+                    }
+                }
+            }
+            createField(-42, 42, 48, 44, 'wheat');
+            createField(42, 42, 48, 44, 'barley');
+            createField(-44, -26, 44, 34, 'corn');
+
+            // Louka pro balíkování
+            var HAY_BOUNDS = { xMin: 18, xMax: 66, zMin: -44, zMax: -6 };
+            var hayPatch = new THREE.Mesh(new THREE.PlaneGeometry(48, 38), new THREE.MeshLambertMaterial({ color: 0x84cc16 }));
+            hayPatch.rotation.x = -Math.PI / 2; hayPatch.position.set(42, 0.03, -25); hayPatch.receiveShadow = true; scene.add(hayPatch);
+
+            function spawnBale(x, z) {
+                var b = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 2.0, 14), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+                b.rotation.z = Math.PI / 2; b.rotation.y = Math.random() * Math.PI;
+                b.position.set(x, 1.15, z); b.castShadow = true; scene.add(b);
+                state.balesInWorld.push({ mesh: b, active: true });
+            }
+            [[28, -32], [40, -28], [52, -30], [34, -16], [48, -15]].forEach(function(p) { spawnBale(p[0], p[1]); });
+
+            // ---------- 7. PASTVINA SE ZVÍŘÁTKY ----------
+            buildFence(64, 4, 92, 4, 5); buildFence(92, 4, 92, 30, 5);
+            buildFence(92, 30, 64, 30, 5); buildFence(64, 30, 64, 4, 5);
+
+            function addAnimal(type, x, z) {
+                var g = new THREE.Group();
+                if (type === 'cow') {
+                    var b = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 2.6), new THREE.MeshLambertMaterial({ color: 0xffffff })); b.position.y = 1.4;
+                    var sp = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.7, 0.9), new THREE.MeshLambertMaterial({ color: 0x1f2937 })); sp.position.set(0, 1.5, 0.3);
+                    var h = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.9, 1.1), new THREE.MeshLambertMaterial({ color: 0xffffff })); h.position.set(0, 1.9, 1.6);
+                    g.add(b, sp, h);
+                } else if (type === 'sheep') {
+                    var w = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.1, 1.7), new THREE.MeshLambertMaterial({ color: 0xf8fafc })); w.position.y = 1.1;
+                    var sh = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.65, 0.75), new THREE.MeshLambertMaterial({ color: 0x1f2937 })); sh.position.set(0, 1.35, 1.0);
+                    g.add(w, sh);
+                } else if (type === 'pig') {
+                    var pb = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.95, 1.7), new THREE.MeshLambertMaterial({ color: 0xf9a8d4 })); pb.position.y = 0.85;
+                    var sn = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.35), new THREE.MeshLambertMaterial({ color: 0xf472b6 })); sn.position.set(0, 0.85, 0.95);
+                    g.add(pb, sn);
+                } else {
+                    var cb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.65, 0.85), new THREE.MeshLambertMaterial({ color: 0xffffff })); cb.position.y = 0.55;
+                    var cm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.25, 0.35), new THREE.MeshLambertMaterial({ color: 0xef4444 })); cm.position.set(0, 0.95, 0.25);
+                    g.add(cb, cm);
+                }
+                g.position.set(x, 0, z); scene.add(g);
+                state.animals.push({ mesh: g, type: type, homeX: x, homeZ: z, dir: Math.random() * Math.PI * 2, hop: 0, cd: 0 });
+            }
+            addAnimal('cow', 72, 12); addAnimal('cow', 82, 15);
+            addAnimal('sheep', 70, 22); addAnimal('sheep', 76, 25);
+            addAnimal('pig', 84, 23); addAnimal('chicken', 79, 10); addAnimal('chicken', 86, 12);
+
+            // ---------- 8. DETAILNÍ LOW-POLY MODELY STROJŮ ----------
+            function createWheel(r, w, rimColor) {
+                var g = new THREE.Group();
+                var tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 16), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+                tire.rotation.z = Math.PI / 2; tire.castShadow = true;
+                var rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.52, r * 0.52, w + 0.04, 12), new THREE.MeshLambertMaterial({ color: rimColor || 0xcbd5e1 }));
+                rim.rotation.z = Math.PI / 2;
+                g.add(tire, rim);
+                return g;
+            }
+            function createBeacon() {
+                var g = new THREE.Group();
+                var base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.18, 10), new THREE.MeshLambertMaterial({ color: 0x374151 }));
+                var mat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+                var bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.38, 10), mat);
+                bulb.position.y = 0.24; g.add(base, bulb);
+                g.userData = { bulbMat: mat };
+                return g;
+            }
+
+            // Červený stylizovaný traktor se žlutým pruhem (jako na referenčním obrázku)
+            function buildRedTractorBase() {
+                var g = new THREE.Group();
+                var red = new THREE.MeshLambertMaterial({ color: 0xe11d48 });
+                var dark = new THREE.MeshLambertMaterial({ color: 0x1f2937 });
+                var yellow = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+
+                var chassis = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 3.8), dark); chassis.position.set(0, 1.0, 0.1); g.add(chassis);
+                var hood = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.35, 2.35), red); hood.position.set(0, 1.85, 0.95); hood.castShadow = true; g.add(hood);
+                var stripe = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.32, 2.4), yellow); stripe.position.set(0, 1.95, 0.95); g.add(stripe);
+
+                // Světlomety
+                [-0.55, 0.55].forEach(function(lx) {
+                    var hl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 12), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                    hl.rotation.x = Math.PI / 2; hl.position.set(lx, 1.75, 2.14); g.add(hl);
+                });
+
+                // Kabina a zrcátka
+                var cab = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.75, 1.85), dark); cab.position.set(0, 2.95, -0.8); cab.castShadow = true; g.add(cab);
+                var glass = new THREE.Mesh(new THREE.BoxGeometry(2.06, 1.25, 1.45), new THREE.MeshLambertMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.78 }));
+                glass.position.set(0, 2.98, -0.8); g.add(glass);
+                var roof = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.26, 2.15), red); roof.position.set(0, 3.9, -0.8); roof.castShadow = true; g.add(roof);
+                [-1.32, 1.32].forEach(function(mx) {
+                    var m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.28), dark);
+                    m.position.set(mx, 3.25, -0.1); g.add(m);
+                });
+
+                // Červené blatníky nad zadními koly
+                [-1.35, 1.35].forEach(function(fx) {
+                    var fender = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.25, 2.0), red);
+                    fender.position.set(fx, 2.25, -0.95); g.add(fender);
+                });
+
+                var beacon = createBeacon(); beacon.position.set(0, 4.08, -0.8); g.add(beacon);
+
+                var wheels = [
+                    createWheel(1.18, 0.74, 0xe2e8f0), createWheel(1.18, 0.74, 0xe2e8f0),
+                    createWheel(0.78, 0.54, 0xe2e8f0), createWheel(0.78, 0.54, 0xe2e8f0)
+                ];
+                wheels[0].position.set(-1.35, 1.18, -0.95); wheels[1].position.set(1.35, 1.18, -0.95);
+                wheels[2].position.set(-1.18, 0.78, 1.35); wheels[3].position.set(1.18, 0.78, 1.35);
+                wheels.forEach(function(w) { g.add(w); });
+
+                return { mesh: g, beacon: beacon, wheels: wheels };
+            }
+
+            // 1. Traktor s vlekem na obilí i balíky
+            function buildTractor() {
+                var base = buildRedTractorBase();
+                var g = base.mesh;
+                var hitch = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.25, 2.0), new THREE.MeshLambertMaterial({ color: 0x374151 }));
+                hitch.position.set(0, 0.85, -2.7); g.add(hitch);
+                var bed = new THREE.Mesh(new THREE.BoxGeometry(2.85, 1.35, 4.5), new THREE.MeshLambertMaterial({ color: 0xe11d48 }));
+                bed.position.set(0, 1.6, -5.7); bed.castShadow = true; g.add(bed);
+                var grainFill = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.95, 4.1), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+                grainFill.position.set(0, 1.9, -5.7); grainFill.visible = false; g.add(grainFill);
+
+                var baleSlots = [];
+                for (var i = 0; i < 6; i++) {
+                    var bm = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 1.15, 12), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+                    bm.rotation.z = Math.PI / 2;
+                    bm.position.set(i % 2 === 0 ? -0.6 : 0.6, 2.75 + (i >= 4 ? 0.9 : 0), -4.5 - (Math.floor(i / 2) % 2) * 1.5);
+                    bm.visible = false; g.add(bm); baleSlots.push(bm);
+                }
+                var tw1 = createWheel(0.75, 0.52, 0xe2e8f0); tw1.position.set(-1.45, 0.75, -5.7);
+                var tw2 = createWheel(0.75, 0.52, 0xe2e8f0); tw2.position.set(1.45, 0.75, -5.7);
+                g.add(tw1, tw2); base.wheels.push(tw1, tw2);
+
+                return { mesh: g, beacon: base.beacon, wheels: base.wheels, grainFill: grainFill, baleSlots: baleSlots, speed: 0, maxSpeed: 20, turnSpeed: 1.75, cargo: 0, bales: 0, type: 'tractor' };
+            }
+
+            // 2. Žluto-modrý Kombajn (podle referenčního obrázku)
+            function buildCombine() {
+                var g = new THREE.Group();
+                var yellow = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+                var dark = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+                var blue = new THREE.MeshLambertMaterial({ color: 0x0ea5e9 });
+                var silver = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+
+                var body = new THREE.Mesh(new THREE.BoxGeometry(3.7, 2.2, 5.2), yellow); body.position.set(0, 2.0, -0.35); body.castShadow = true; g.add(body);
+                var sideStripe = new THREE.Mesh(new THREE.BoxGeometry(3.78, 0.45, 4.6), blue); sideStripe.position.set(0, 2.05, -0.45); g.add(sideStripe);
+                var engineCover = new THREE.Mesh(new THREE.BoxGeometry(3.3, 1.0, 3.3), dark); engineCover.position.set(0, 3.45, -1.25); engineCover.castShadow = true; g.add(engineCover);
+
+                // Prosklená kabina s interiérem (sedačka + volant)
+                var cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.9, 2.0), new THREE.MeshLambertMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.65 }));
+                cabGlass.position.set(0, 3.65, 1.45); g.add(cabGlass);
+                var seat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.75), dark); seat.position.set(0, 3.2, 1.25); g.add(seat);
+                var steerCol = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.7, 8), dark); steerCol.position.set(0, 3.35, 1.85); g.add(steerCol);
+                var cabRoof = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.28, 2.25), yellow); cabRoof.position.set(0, 4.65, 1.45); g.add(cabRoof);
+
+                // Dva oranžové majáky na střeše
+                var b1 = createBeacon(); b1.position.set(-0.9, 4.82, 1.45); g.add(b1);
+                var b2 = createBeacon(); b2.position.set(0.9, 4.82, 1.45); g.add(b2);
+
+                // Žebřík a zábradlí na boku
+                var ladder = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 0.7), dark); ladder.position.set(1.98, 2.0, 1.45); g.add(ladder);
+                var rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.3, 0.08), silver); rail.position.set(2.12, 2.5, 1.8); g.add(rail);
+
+                // Výsypná otočná roura
+                var pipePivot = new THREE.Group();
+                pipePivot.position.set(-1.6, 3.1, -0.5);
+                var pipeArm = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 6.2, 10), silver);
+                pipeArm.rotation.z = Math.PI / 2; pipeArm.position.set(-3.0, 0.45, 0); pipeArm.castShadow = true;
+                var pipeSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.85, 10), dark);
+                pipeSpout.position.set(-5.9, 0.05, 0);
+                pipePivot.add(pipeArm, pipeSpout);
+                pipePivot.rotation.y = Math.PI * 0.48;
+                g.add(pipePivot);
+
+                var grainFill = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.65, 2.6), yellow);
+                grainFill.position.set(0, 3.9, -1.25); grainFill.visible = false; g.add(grainFill);
+
+                // Široká žací lišta s rotujícím přiháněčem
+                var header = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.88, 1.45), yellow);
+                header.position.set(0, 0.78, 3.2); header.castShadow = true; g.add(header);
+                var reel = new THREE.Group();
+                var shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 6.5, 10), silver); shaft.rotation.z = Math.PI / 2; reel.add(shaft);
+                for (var i = 0; i < 4; i++) {
+                    var bar = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.14, 0.14), silver);
+                    var a = (i / 4) * Math.PI * 2;
+                    bar.position.set(0, Math.sin(a) * 0.56, Math.cos(a) * 0.56);
+                    reel.add(bar);
+                }
+                reel.position.set(0, 1.15, 3.55); g.add(reel);
+
+                var wheels = [
+                    createWheel(1.2, 0.82, 0xcbd5e1), createWheel(1.2, 0.82, 0xcbd5e1),
+                    createWheel(0.84, 0.6, 0xcbd5e1), createWheel(0.84, 0.6, 0xcbd5e1)
+                ];
+                wheels[0].position.set(-1.95, 1.2, 1.4); wheels[1].position.set(1.95, 1.2, 1.4);
+                wheels[2].position.set(-1.75, 0.84, -1.8); wheels[3].position.set(1.75, 0.84, -1.8);
+                wheels.forEach(function(w) { g.add(w); });
+
+                return { mesh: g, beacon: b1, beacon2: b2, reel: reel, pipePivot: pipePivot, pipeSpout: pipeSpout, grainFill: grainFill, wheels: wheels, speed: 0, maxSpeed: 14.5, turnSpeed: 1.45, cargo: 0, type: 'combine' };
+            }
+
+            // 3. Balíkovač (Červený traktor táhnoucí šedo-žlutý lis na kulaté balíky)
+            function buildBaler() {
+                var base = buildRedTractorBase();
+                var g = base.mesh;
+                var hitch = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.25, 1.9), new THREE.MeshLambertMaterial({ color: 0x374151 }));
+                hitch.position.set(0, 0.85, -2.6); g.add(hitch);
+                var body = new THREE.Mesh(new THREE.BoxGeometry(2.75, 2.2, 3.8), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+                body.position.set(0, 1.85, -5.3); body.castShadow = true; g.add(body);
+                var yellowTop = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.45, 3.2), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+                yellowTop.position.set(0, 2.95, -5.3); g.add(yellowTop);
+                var gate = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.8, 0.35), new THREE.MeshLambertMaterial({ color: 0x64748b }));
+                gate.position.set(0, 1.75, -7.25); g.add(gate);
+                var progressBar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.28, 0.3), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+                progressBar.position.set(0, 3.35, -5.3); progressBar.scale.x = 0.05; g.add(progressBar);
+
+                var bw1 = createWheel(0.85, 0.55, 0xe2e8f0); bw1.position.set(-1.45, 0.85, -5.2);
+                var bw2 = createWheel(0.85, 0.55, 0xe2e8f0); bw2.position.set(1.45, 0.85, -5.2);
+                g.add(bw1, bw2); base.wheels.push(bw1, bw2);
+
+                return { mesh: g, beacon: base.beacon, wheels: base.wheels, progressBar: progressBar, speed: 0, maxSpeed: 17.5, turnSpeed: 1.65, cargo: 0, type: 'baler' };
+            }
+
+            // 4. Světle modrý náklaďák (podle referenčního obrázku)
+            function buildTruck() {
+                var g = new THREE.Group();
+                var skyBlue = new THREE.MeshLambertMaterial({ color: 0x38bdf8 });
+                var dark = new THREE.MeshLambertMaterial({ color: 0x334155 });
+
+                var chassis = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.6, 6.2), dark); chassis.position.set(0, 1.0, 0); g.add(chassis);
+                var hood = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.35, 1.8), skyBlue); hood.position.set(0, 1.85, 2.35); hood.castShadow = true; g.add(hood);
+                var grille = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 0.14), new THREE.MeshLambertMaterial({ color: 0x0f172a })); grille.position.set(0, 1.75, 3.25); g.add(grille);
+                [-0.78, 0.78].forEach(function(lx) {
+                    var hl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 12), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                    hl.rotation.x = Math.PI / 2; hl.position.set(lx, 1.75, 3.25); g.add(hl);
+                });
+                var cab = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.1, 1.8), skyBlue); cab.position.set(0, 2.35, 0.9); cab.castShadow = true; g.add(cab);
+                var glass = new THREE.Mesh(new THREE.BoxGeometry(2.62, 1.0, 1.3), new THREE.MeshLambertMaterial({ color: 0xbae6fd })); glass.position.set(0, 2.65, 1.05); g.add(glass);
+
+                var beacon = createBeacon(); beacon.position.set(0, 3.45, 0.9); g.add(beacon);
+
+                var bedPivot = new THREE.Group(); bedPivot.position.set(0, 1.35, -3.0);
+                var bed = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.6, 3.9), dark); bed.position.set(0, 0.8, 1.8); bed.castShadow = true; bedPivot.add(bed);
+                var grainFill = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.05, 3.5), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+                grainFill.position.set(0, 1.2, 1.8); grainFill.visible = false; bedPivot.add(grainFill);
+                g.add(bedPivot);
+
+                var wheels = [
+                    createWheel(0.92, 0.6, 0xcbd5e1), createWheel(0.92, 0.6, 0xcbd5e1),
+                    createWheel(0.92, 0.6, 0xcbd5e1), createWheel(0.92, 0.6, 0xcbd5e1)
+                ];
+                wheels[0].position.set(-1.4, 0.92, 2.0); wheels[1].position.set(1.4, 0.92, 2.0);
+                wheels[2].position.set(-1.4, 0.92, -1.9); wheels[3].position.set(1.4, 0.92, -1.9);
+                wheels.forEach(function(w) { g.add(w); });
+
+                return { mesh: g, beacon: beacon, bedPivot: bedPivot, grainFill: grainFill, wheels: wheels, speed: 0, maxSpeed: 22.5, turnSpeed: 1.65, cargo: 0, type: 'truck' };
+            }
+
+            function buildHorse() {
+                var g = new THREE.Group(), br = new THREE.MeshLambertMaterial({ color: 0x8b4513 }), dk = new THREE.MeshLambertMaterial({ color: 0x3e2723 });
+                var body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 2.3), br); body.position.set(0, 1.75, 0); body.castShadow = true; g.add(body);
+                var neck = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.2, 0.7), br); neck.position.set(0, 2.5, 1.05); neck.rotation.x = 0.4; g.add(neck);
+                var head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 1.15), br); head.position.set(0, 3.05, 1.55); g.add(head);
+                var tail = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.1, 0.28), dk); tail.position.set(0, 1.5, -1.25); tail.rotation.x = -0.35; g.add(tail);
+                var legs = [];
+                [[-0.38, 0.85], [0.38, 0.85], [-0.38, -0.85], [0.38, -0.85]].forEach(function(p) {
+                    var leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.3, 0.28), br); leg.position.set(p[0], 0.65, p[1]); g.add(leg); legs.push(leg);
+                });
+                return { mesh: g, legs: legs, speed: 0, maxSpeed: 21, turnSpeed: 2.3, cargo: 0, type: 'horse' };
+            }
+
+            function buildFarmer() {
+                var g = new THREE.Group();
+                var shirt = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.0, 0.55), new THREE.MeshLambertMaterial({ color: 0x2563eb })); shirt.position.y = 1.35; g.add(shirt);
+                var head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 12), new THREE.MeshLambertMaterial({ color: 0xfcd3a1 })); head.position.y = 2.2; g.add(head);
+                var hat = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 0.14, 12), new THREE.MeshLambertMaterial({ color: 0xfacc15 })); hat.position.y = 2.52; g.add(hat);
+                var legs = [];
+                [-0.22, 0.22].forEach(function(lx) {
+                    var leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.9, 0.35), new THREE.MeshLambertMaterial({ color: 0x1e3a8a })); leg.position.set(lx, 0.45, 0); g.add(leg); legs.push(leg);
+                });
+                return { mesh: g, legs: legs, speed: 0, maxSpeed: 13.5, turnSpeed: 2.8, cargo: 0, type: 'farmer' };
+            }
+
+            var actors = {
+                tractor: buildTractor(),
+                combine: buildCombine(),
+                baler: buildBaler(),
+                truck: buildTruck(),
+                farmer: buildFarmer(),
+                horse: buildHorse()
+            };
+
+            actors.tractor.mesh.position.set(-14, 0, -56); actors.tractor.mesh.rotation.y = Math.PI / 2;
+            actors.combine.mesh.position.set(-42, 0, 18); actors.combine.mesh.rotation.y = Math.PI;
+            actors.baler.mesh.position.set(34, 0, -25); actors.baler.mesh.rotation.y = Math.PI / 2;
+            actors.truck.mesh.position.set(-30, 0, 18); actors.truck.mesh.rotation.y = Math.PI;
+            actors.horse.mesh.position.set(52, 0, 14); actors.horse.mesh.rotation.y = -Math.PI / 2;
+            actors.farmer.mesh.position.set(-22, 0, -60); actors.farmer.mesh.visible = false;
+
+            Object.keys(actors).forEach(function(k) { scene.add(actors[k].mesh); });
+
+            var transferRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.2, 32), new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide }));
+            transferRing.rotation.x = -Math.PI / 2; transferRing.position.y = 0.14; transferRing.visible = false; scene.add(transferRing);
+
+            // ---------- 9. ČÁSTICE ----------
+            var pGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
+            function spawnBurst(pos, col, n) {
+                for (var i = 0; i < (n || 6); i++) {
+                    var m = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: col }));
+                    m.position.set(pos.x, 1.2, pos.z);
+                    scene.add(m);
+                    state.particles.push({ mesh: m, vel: new THREE.Vector3((Math.random() - 0.5) * 7, 4 + Math.random() * 4, (Math.random() - 0.5) * 7), life: 0.7 });
+                }
+            }
+            function spawnConfetti(pos) {
+                var cols = [0xef4444, 0x3b82f6, 0x22c55e, 0xfacc15, 0xa855f7, 0xf97316];
+                for (var i = 0; i < 28; i++) {
+                    var m = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.16), new THREE.MeshBasicMaterial({ color: cols[i % cols.length] }));
+                    m.position.set(pos.x, 4.0, pos.z);
+                    scene.add(m);
+                    state.confetti.push({ mesh: m, vel: new THREE.Vector3((Math.random() - 0.5) * 14, 7 + Math.random() * 9, (Math.random() - 0.5) * 14), life: 2.0 });
+                }
+            }
+            function spawnTransfer(fromPos, toPos) {
+                var m = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+                m.position.copy(fromPos); scene.add(m);
+                state.transferParticles.push({ mesh: m, start: fromPos.clone(), end: toPos.clone(), t: 0 });
+            }
+
+            // ---------- 10. UI & OVLÁDÁNÍ ----------
+            function updateUI() {
+                grainEl.textContent = state.scoreGrain;
+                balesEl.textContent = state.scoreBales;
+                if (state.transferActive) {
+                    statusPill.className = 'visible transfer';
+                    statusIcon.textContent = '🌾➡️🚚';
+                    statusText.textContent = 'Sypu obilí!';
+                    return;
+                }
+                var a = actors[state.activeActor];
+                if (state.activeActor === 'tractor' && a.bales > 0) {
+                    statusPill.className = 'visible'; statusIcon.textContent = '🟨'; statusText.textContent = a.bales + '/6 balíků';
+                } else if (state.activeActor === 'baler') {
+                    statusPill.className = 'visible'; statusIcon.textContent = '🟨'; statusText.textContent = 'Lisování ' + Math.round(state.balerProgress * 100) + '%';
+                } else if (a.cargo > 0) {
+                    statusPill.className = 'visible'; statusIcon.textContent = '🌾'; statusText.textContent = String(a.cargo);
+                } else {
+                    statusPill.className = '';
+                }
+            }
+
+            function bindHold(id, down, up) {
+                var el = document.getElementById(id);
+                var s = function(e) { e.preventDefault(); Sound.resume(); el.classList.add('pressed'); down(); };
+                var u = function(e) { e.preventDefault(); el.classList.remove('pressed'); up(); };
+                el.addEventListener('touchstart', s, { passive: false }); el.addEventListener('touchend', u, { passive: false });
+                el.addEventListener('touchcancel', u, { passive: false }); el.addEventListener('mousedown', s);
+                el.addEventListener('mouseup', u); el.addEventListener('mouseleave', u);
+            }
+            bindHold('btn-gas', function() { state.gas = true; }, function() { state.gas = false; });
+            bindHold('btn-brake', function() { state.brake = true; }, function() { state.brake = false; });
+            bindHold('btn-left', function() { state.left = true; }, function() { state.left = false; });
+            bindHold('btn-right', function() { state.right = true; }, function() { state.right = false; });
+
+            var btns = document.querySelectorAll('.vehicle-btn');
+            btns.forEach(function(btn) {
+                var pick = function(e) {
+                    e.preventDefault(); Sound.playClick();
+                    var type = btn.getAttribute('data-actor');
+                    if (type === 'farmer' && state.activeActor !== 'farmer') {
+                        var p = actors[state.activeActor].mesh.position;
+                        actors.farmer.mesh.position.set(p.x + 3.5, 0, p.z);
+                    }
+                    actors.farmer.mesh.visible = (type === 'farmer');
+                    state.activeActor = type;
+                    btns.forEach(function(b) { b.classList.toggle('active', b === btn); });
+                    hornIcon.textContent = type === 'horse' ? '🐴' : (type === 'farmer' ? '👋' : '🎺');
+                    updateUI();
+                };
+                btn.addEventListener('touchstart', pick, { passive: false });
+                btn.addEventListener('mousedown', pick);
+            });
+
+            var trigHorn = function(e) {
+                e.preventDefault(); Sound.playHorn(state.activeActor);
+                hornWave.classList.remove('animate'); void hornWave.offsetWidth; hornWave.classList.add('animate');
+            };
+            document.getElementById('btn-horn').addEventListener('touchstart', trigHorn, { passive: false });
+            document.getElementById('btn-horn').addEventListener('mousedown', trigHorn);
+
+            var btnBeacon = document.getElementById('btn-beacon');
+            var togBeacon = function(e) {
+                e.preventDefault(); Sound.playClick();
+                state.beaconOn = !state.beaconOn; btnBeacon.classList.toggle('active', state.beaconOn);
+            };
+            btnBeacon.addEventListener('touchstart', togBeacon, { passive: false });
+            btnBeacon.addEventListener('mousedown', togBeacon);
+
+            // Náklon iPadu (nižší citlivost + mrtvá zóna pro snadnou jízdu rovně)
+            var btnTilt = document.getElementById('btn-tilt');
+            var tiltLabel = document.getElementById('tilt-label');
+            function onOrient(ev) {
+                if (!state.tiltEnabled) return;
+                var land = window.innerWidth > window.innerHeight;
+                var raw = land ? (ev.beta || 0) : (ev.gamma || 0);
+                if (land && window.orientation === -90) raw = -raw;
+                if (state.tiltZero === null) state.tiltZero = raw;
+                var delta = raw - state.tiltZero;
+
+                // Mrtvá zóna ±5 stupňů (jede úplně rovně) + plynulý náběh od okraje
+                var deadzone = 5.0;
+                if (Math.abs(delta) < deadzone) {
+                    delta = 0;
+                } else {
+                    delta = delta > 0 ? delta - deadzone : delta + deadzone;
+                }
+
+                // Vyšší číslo = klidnější a pomalejší zatáčení (35 stupňů pro plný rejd)
+                var maxTilt = 35.0;
+                var target = Math.max(-1, Math.min(1, delta / maxTilt));
+
+                // Jemné vyhlazení proti drobnému chvění rukou
+                state.tiltValue = state.tiltValue * 0.78 + target * 0.22;
+            }
+            function enableTiltListener() {
+                window.removeEventListener('deviceorientation', onOrient);
+                window.addEventListener('deviceorientation', onOrient);
+                state.tiltEnabled = true;
+                state.tiltZero = null;
+                state.tiltValue = 0;
+                btnTilt.classList.add('active');
+                tiltLabel.textContent = 'Náklon ON';
+            }
+            function requestTiltPermission() {
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    return DeviceOrientationEvent.requestPermission().then(function(res) {
+                        if (res === 'granted') enableTiltListener();
+                    }).catch(function() {});
+                } else {
+                    enableTiltListener();
+                    return Promise.resolve();
+                }
+            }
+            var togTilt = function(e) {
+                e.preventDefault(); Sound.playClick();
+                if (state.tiltEnabled) {
+                    state.tiltEnabled = false; state.tiltValue = 0; state.tiltZero = null;
+                    btnTilt.classList.remove('active'); tiltLabel.textContent = 'Náklon';
+                    return;
+                }
+                requestTiltPermission();
+            };
+            btnTilt.addEventListener('touchstart', togTilt, { passive: false });
+            btnTilt.addEventListener('mousedown', togTilt);
+
+            // Startovní tlačítko HRÁT: odemkne zvuk a rovnou vyžádá oprávnění pro náklon
+            var startOverlay = document.getElementById('start-overlay');
+            var startBtn = document.getElementById('start-btn');
+            var startGame = function(e) {
+                e.preventDefault();
+                // Důležité: požádat o oprávnění pro senzory hned v rámci uživatelského klepnutí
+                requestTiltPermission();
+                Sound.resume();
+                Sound.playClick();
+                if (startOverlay) startOverlay.classList.add('hidden');
+            };
+            if (startBtn) {
+                startBtn.addEventListener('click', startGame);
+                startBtn.addEventListener('touchend', startGame, { passive: false });
+            }
+
+            window.addEventListener('keydown', function(e) {
+                if (e.code === 'ArrowUp' || e.code === 'KeyW') state.gas = true;
+                if (e.code === 'ArrowDown' || e.code === 'KeyS') state.brake = true;
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') state.left = true;
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') state.right = true;
+                if (e.code === 'Space') trigHorn(e);
+            });
+            window.addEventListener('keyup', function(e) {
+                if (e.code === 'ArrowUp' || e.code === 'KeyW') state.gas = false;
+                if (e.code === 'ArrowDown' || e.code === 'KeyS') state.brake = false;
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') state.left = false;
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') state.right = false;
+            });
+
+            function onResize() {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight, false);
+            }
+            window.addEventListener('resize', onResize);
+            onResize();
+
+            // ---------- 11. HERNÍ SMYČKA ----------
+            var lastTime = performance.now();
+            var camTarget = new THREE.Vector3(), camLook = new THREE.Vector3();
+            var spoutPos = new THREE.Vector3(), recvPos = new THREE.Vector3();
+
+            function animate(now) {
+                requestAnimationFrame(animate);
+                var dt = Math.min(0.05, (now - lastTime) / 1000);
+                lastTime = now;
+
+                wmBlades.rotation.z -= 0.7 * dt;
+                clouds.forEach(function(c) { c.position.x += 1.2 * dt; if (c.position.x > 140) c.position.x = -140; });
+
+                var active = actors[state.activeActor];
+                var accel = state.gas ? 22 : (state.brake ? -14 : 0);
+                if (accel !== 0) active.speed += accel * dt;
+                else { active.speed *= Math.pow(0.06, dt); if (Math.abs(active.speed) < 0.1) active.speed = 0; }
+                active.speed = Math.max(-active.maxSpeed * 0.45, Math.min(active.maxSpeed, active.speed));
+
+                var steer = (state.left ? 1 : 0) - (state.right ? 1 : 0);
+                if (state.tiltEnabled && Math.abs(state.tiltValue) > 0.05) steer -= state.tiltValue;
+                if (Math.abs(active.speed) > 0.25 || state.activeActor === 'farmer') {
+                    active.mesh.rotation.y += steer * active.turnSpeed * dt * (active.speed >= -0.05 ? 1 : -1);
+                }
+                active.mesh.position.x = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, active.mesh.position.x + Math.sin(active.mesh.rotation.y) * active.speed * dt));
+                active.mesh.position.z = Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, active.mesh.position.z + Math.cos(active.mesh.rotation.y) * active.speed * dt));
+
+                Sound.updateEngine(active.speed / active.maxSpeed, state.activeActor);
+
+                if (active.wheels) active.wheels.forEach(function(w) { w.rotation.x += active.speed * dt * 0.85; });
+                if (active.legs && Math.abs(active.speed) > 0.4) {
+                    var sw = Math.sin(now * 0.014) * 0.55;
+                    active.legs.forEach(function(l, i) { l.rotation.x = i % 2 === 0 ? sw : -sw; });
+                    if (state.activeActor === 'horse' && Math.abs(active.speed) > 3) Sound.playHoof(now);
+                }
+
+                // Majáky
+                var blink = state.beaconOn && Math.floor(now / 180) % 2 === 0;
+                ['tractor', 'combine', 'baler', 'truck'].forEach(function(k) {
+                    var col = blink ? 0xffe066 : (state.beaconOn ? 0xea580c : 0x9a3412);
+                    actors[k].beacon.userData.bulbMat.color.setHex(col);
+                    if (actors[k].beacon2) actors[k].beacon2.userData.bulbMat.color.setHex(col);
+                });
+
+                // Sekání polí kombajnem
+                var combine = actors.combine;
+                combine.reel.rotation.x += ((state.activeActor === 'combine' && Math.abs(combine.speed) > 0.3) ? 7.5 : 0.4) * dt;
+                var bx = combine.mesh.position.x + Math.sin(combine.mesh.rotation.y) * 3.2;
+                var bz = combine.mesh.position.z + Math.cos(combine.mesh.rotation.y) * 3.2;
+                for (var i = 0; i < cropStalks.length; i++) {
+                    var st = cropStalks[i];
+                    if (!st.userData.harvested) {
+                        var dx = bx - st.position.x, dz = bz - st.position.z;
+                        if (dx * dx + dz * dz < 16) {
+                            st.userData.harvested = true; st.userData.regrowTimer = 35; st.visible = false;
+                            combine.cargo++; combine.grainFill.visible = true;
+                            spawnBurst(st.position, st.userData.type === 'corn' ? 0x22c55e : 0xfacc15, 5);
+                            Sound.playPop(true); updateUI();
+                        }
+                    } else {
+                        st.userData.regrowTimer -= dt;
+                        if (st.userData.regrowTimer <= 0) { st.userData.harvested = false; st.visible = true; }
+                    }
+                }
+
+                // Lisování balíků Balíkovačem
+                var baler = actors.baler;
+                var bp = baler.mesh.position;
+                var onHay = (bp.x > HAY_BOUNDS.xMin && bp.x < HAY_BOUNDS.xMax && bp.z > HAY_BOUNDS.zMin && bp.z < HAY_BOUNDS.zMax);
+                if (state.activeActor === 'baler' && Math.abs(baler.speed) > 1.0 && onHay) {
+                    state.balerProgress += dt * 0.42;
+                    baler.progressBar.scale.x = Math.min(1, Math.max(0.05, state.balerProgress));
+                    if (state.balerProgress >= 1) {
+                        state.balerProgress = 0;
+                        baler.progressBar.scale.x = 0.05;
+                        var dropX = bp.x - Math.sin(baler.mesh.rotation.y) * 8.2;
+                        var dropZ = bp.z - Math.cos(baler.mesh.rotation.y) * 8.2;
+                        spawnBale(dropX, dropZ);
+                        spawnBurst({ x: dropX, z: dropZ }, 0xfacc15, 8);
+                        Sound.playPop(false);
+                        state.scoreBales++;
+                    }
+                    updateUI();
+                }
+
+                // Automatické přesypávání z kombajnu do náklaďáku nebo traktoru
+                var recv = null;
+                if (combine.cargo > 0) {
+                    var dt1 = combine.mesh.position.distanceTo(actors.truck.mesh.position);
+                    var dt2 = combine.mesh.position.distanceTo(actors.tractor.mesh.position);
+                    if (dt1 < 13.5 && dt1 <= dt2) recv = actors.truck;
+                    else if (dt2 < 13.5) recv = actors.tractor;
+                }
+                if (recv) {
+                    state.transferActive = true;
+                    combine.pipePivot.rotation.y += (0 - combine.pipePivot.rotation.y) * Math.min(1, dt * 6);
+                    transferRing.visible = true;
+                    transferRing.position.set(recv.mesh.position.x, 0.14, recv.mesh.position.z);
+                    state.transferTimer += dt;
+                    if (state.transferTimer > 0.14) {
+                        state.transferTimer = 0;
+                        combine.cargo = Math.max(0, combine.cargo - 1);
+                        recv.cargo++; combine.grainFill.visible = combine.cargo > 0; recv.grainFill.visible = true;
+                        combine.pipeSpout.getWorldPosition(spoutPos);
+                        recvPos.copy(recv.mesh.position); recvPos.y += 2.2;
+                        spawnTransfer(spoutPos, recvPos);
+                        Sound.playPourTick(now); updateUI();
+                    }
+                } else {
+                    state.transferActive = false; transferRing.visible = false;
+                    combine.pipePivot.rotation.y += (Math.PI * 0.48 - combine.pipePivot.rotation.y) * Math.min(1, dt * 5);
+                }
+
+                // Nakládání balíků na vlek traktoru
+                var tr = actors.tractor;
+                if (tr.bales < 6) {
+                    for (var bi = 0; bi < state.balesInWorld.length; bi++) {
+                        var bb = state.balesInWorld[bi];
+                        if (!bb.active) continue;
+                        if (tr.mesh.position.distanceTo(bb.mesh.position) < 6.4) {
+                            bb.active = false; bb.mesh.visible = false;
+                            tr.baleSlots[tr.bales].visible = true; tr.bales++;
+                            Sound.playPop(true); spawnBurst(bb.mesh.position, 0xfacc15, 6);
+                            updateUI(); break;
+                        }
+                    }
+                }
+
+                // Vykládání obilí u sil
+                var pulse = 1 + Math.sin(now * 0.005) * 0.06;
+                siloRing.scale.set(pulse, pulse, 1); barnRing.scale.set(pulse, pulse, 1);
+                if (state.unloadCooldown > 0) state.unloadCooldown -= dt;
+                if (active.cargo > 0 && state.unloadCooldown <= 0) {
+                    if (Math.hypot(active.mesh.position.x - SILO_DROP_POS.x, active.mesh.position.z - SILO_DROP_POS.z) < SILO_DROP_RADIUS) {
+                        state.scoreGrain += active.cargo; active.cargo = 0;
+                        if (active.grainFill) active.grainFill.visible = false;
+                        state.unloadCooldown = 1.2;
+                        if (active.type === 'truck') state.truckTipTimer = 1.8;
+                        spawnConfetti(active.mesh.position); Sound.playFanfare(); updateUI();
+                    }
+                }
+                if (state.barnCooldown > 0) state.barnCooldown -= dt;
+                if (tr.bales > 0 && state.barnCooldown <= 0) {
+                    if (Math.hypot(tr.mesh.position.x - BARN_DROP_POS.x, tr.mesh.position.z - BARN_DROP_POS.z) < BARN_DROP_RADIUS) {
+                        state.scoreBales += tr.bales; tr.bales = 0;
+                        tr.baleSlots.forEach(function(s) { s.visible = false; });
+                        state.barnCooldown = 1.2; spawnConfetti(tr.mesh.position); Sound.playFanfare(); updateUI();
+                    }
+                }
+                var tipAng = state.truckTipTimer > 0 ? -0.6 : 0;
+                if (state.truckTipTimer > 0) state.truckTipTimer -= dt;
+                actors.truck.bedPivot.rotation.x += (tipAng - actors.truck.bedPivot.rotation.x) * Math.min(1, dt * 6);
+
+                // Zvířata
+                state.animals.forEach(function(an) {
+                    if (an.cd > 0) an.cd -= dt;
+                    an.mesh.position.x += Math.sin(an.dir) * 1.1 * dt;
+                    an.mesh.position.z += Math.cos(an.dir) * 1.1 * dt;
+                    if (Math.hypot(an.mesh.position.x - an.homeX, an.mesh.position.z - an.homeZ) > 6) an.dir += Math.PI * 0.7;
+                    an.mesh.rotation.y = an.dir;
+                    if (an.hop > 0) { an.hop = Math.max(0, an.hop - dt * 3); an.mesh.position.y = Math.sin(an.hop * Math.PI) * 1.4; }
+                    else an.mesh.position.y = 0;
+                    if (an.mesh.position.distanceTo(active.mesh.position) < 11 && an.cd <= 0) {
+                        an.hop = 1; an.cd = 3.2; Sound.playAnimal(an.type);
+                    }
+                });
+
+                // Update částic
+                for (var pi = state.particles.length - 1; pi >= 0; pi--) {
+                    var pt = state.particles[pi]; pt.life -= dt; pt.vel.y -= 15 * dt;
+                    pt.mesh.position.addScaledVector(pt.vel, dt);
+                    if (pt.life <= 0) { scene.remove(pt.mesh); state.particles.splice(pi, 1); }
+                }
+                for (var ci = state.confetti.length - 1; ci >= 0; ci--) {
+                    var cf = state.confetti[ci]; cf.life -= dt; cf.vel.y -= 12 * dt;
+                    cf.mesh.position.addScaledVector(cf.vel, dt); cf.mesh.rotation.x += 5 * dt;
+                    if (cf.life <= 0 || cf.mesh.position.y < 0.1) { scene.remove(cf.mesh); state.confetti.splice(ci, 1); }
+                }
+                for (var ti = state.transferParticles.length - 1; ti >= 0; ti--) {
+                    var tp = state.transferParticles[ti]; tp.t += dt * 3.0;
+                    tp.mesh.position.lerpVectors(tp.start, tp.end, Math.min(1, tp.t));
+                    tp.mesh.position.y += Math.sin(tp.t * Math.PI) * 1.6;
+                    if (tp.t >= 1) { scene.remove(tp.mesh); state.transferParticles.splice(ti, 1); }
+                }
+
+                // Plynulá kamera
+                var bd = state.activeActor === 'farmer' ? 10 : (state.activeActor === 'horse' ? 11.5 : 17.5);
+                var ht = state.activeActor === 'farmer' ? 5.5 : (state.activeActor === 'horse' ? 6.5 : 9.6);
+                camTarget.set(
+                    active.mesh.position.x - Math.sin(active.mesh.rotation.y) * bd,
+                    ht,
+                    active.mesh.position.z - Math.cos(active.mesh.rotation.y) * bd
+                );
+                camera.position.lerp(camTarget, Math.min(1, dt * 4.5));
+                camLook.set(active.mesh.position.x + Math.sin(active.mesh.rotation.y) * 2.5, 2.2, active.mesh.position.z + Math.cos(active.mesh.rotation.y) * 2.5);
+                camera.lookAt(camLook);
+
+                renderer.render(scene, camera);
+            }
+
+            requestAnimationFrame(animate);
+        }
+    </script>
+</body>
+</html>
