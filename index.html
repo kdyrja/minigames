@@ -315,9 +315,64 @@
             .pedal-gas { width: 92px; height: 108px; font-size: 34px; }
             .pedal-brake { width: 64px; height: 74px; font-size: 24px; }
         }
+
+        /* Startovní obrazovka (zvuk + náklon jedním klepnutím) */
+        #start-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            background: rgba(20, 45, 25, 0.65);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+        }
+        #start-overlay.hidden {
+            display: none;
+        }
+        #start-title {
+            font-size: 40px;
+            font-weight: 900;
+            color: #ffffff;
+            text-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+            letter-spacing: 1px;
+        }
+        #start-btn {
+            padding: 28px 68px;
+            font-size: 42px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            color: #ffffff;
+            background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+            border: 5px solid #ffffff;
+            border-radius: 34px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #start-btn:active {
+            transform: scale(0.95);
+        }
+        #start-hint {
+            font-size: 16px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.9);
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+        }
     </style>
 </head>
 <body>
+
+    <!-- Startovní obrazovka -->
+    <div id="start-overlay">
+        <div id="start-title">Moje 3D Farma</div>
+        <button id="start-btn" type="button">🚜 HRÁT</button>
+        <div id="start-hint">Zapne zvuk i ovládání náklonem</div>
+    </div>
 
     <canvas id="game-canvas"></canvas>
 
@@ -1229,7 +1284,7 @@
             btnBeacon.addEventListener('touchstart', togBeacon, { passive: false });
             btnBeacon.addEventListener('mousedown', togBeacon);
 
-            // Náklon iPadu
+            // Náklon iPadu (nižší citlivost + mrtvá zóna pro snadnou jízdu rovně)
             var btnTilt = document.getElementById('btn-tilt');
             var tiltLabel = document.getElementById('tilt-label');
             function onOrient(ev) {
@@ -1239,7 +1294,40 @@
                 if (land && window.orientation === -90) raw = -raw;
                 if (state.tiltZero === null) state.tiltZero = raw;
                 var delta = raw - state.tiltZero;
-                state.tiltValue = Math.abs(delta) < 4 ? 0 : Math.max(-1, Math.min(1, delta / 22));
+
+                // Mrtvá zóna ±5 stupňů (jede úplně rovně) + plynulý náběh od okraje
+                var deadzone = 5.0;
+                if (Math.abs(delta) < deadzone) {
+                    delta = 0;
+                } else {
+                    delta = delta > 0 ? delta - deadzone : delta + deadzone;
+                }
+
+                // Vyšší číslo = klidnější a pomalejší zatáčení (35 stupňů pro plný rejd)
+                var maxTilt = 35.0;
+                var target = Math.max(-1, Math.min(1, delta / maxTilt));
+
+                // Jemné vyhlazení proti drobnému chvění rukou
+                state.tiltValue = state.tiltValue * 0.78 + target * 0.22;
+            }
+            function enableTiltListener() {
+                window.removeEventListener('deviceorientation', onOrient);
+                window.addEventListener('deviceorientation', onOrient);
+                state.tiltEnabled = true;
+                state.tiltZero = null;
+                state.tiltValue = 0;
+                btnTilt.classList.add('active');
+                tiltLabel.textContent = 'Náklon ON';
+            }
+            function requestTiltPermission() {
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    return DeviceOrientationEvent.requestPermission().then(function(res) {
+                        if (res === 'granted') enableTiltListener();
+                    }).catch(function() {});
+                } else {
+                    enableTiltListener();
+                    return Promise.resolve();
+                }
             }
             var togTilt = function(e) {
                 e.preventDefault(); Sound.playClick();
@@ -1248,22 +1336,26 @@
                     btnTilt.classList.remove('active'); tiltLabel.textContent = 'Náklon';
                     return;
                 }
-                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-                    DeviceOrientationEvent.requestPermission().then(function(res) {
-                        if (res === 'granted') {
-                            window.addEventListener('deviceorientation', onOrient);
-                            state.tiltEnabled = true; state.tiltZero = null;
-                            btnTilt.classList.add('active'); tiltLabel.textContent = 'Náklon ON';
-                        }
-                    }).catch(function() {});
-                } else {
-                    window.addEventListener('deviceorientation', onOrient);
-                    state.tiltEnabled = true; state.tiltZero = null;
-                    btnTilt.classList.add('active'); tiltLabel.textContent = 'Náklon ON';
-                }
+                requestTiltPermission();
             };
             btnTilt.addEventListener('touchstart', togTilt, { passive: false });
             btnTilt.addEventListener('mousedown', togTilt);
+
+            // Startovní tlačítko HRÁT: odemkne zvuk a rovnou vyžádá oprávnění pro náklon
+            var startOverlay = document.getElementById('start-overlay');
+            var startBtn = document.getElementById('start-btn');
+            var startGame = function(e) {
+                e.preventDefault();
+                // Důležité: požádat o oprávnění pro senzory hned v rámci uživatelského klepnutí
+                requestTiltPermission();
+                Sound.resume();
+                Sound.playClick();
+                if (startOverlay) startOverlay.classList.add('hidden');
+            };
+            if (startBtn) {
+                startBtn.addEventListener('click', startGame);
+                startBtn.addEventListener('touchend', startGame, { passive: false });
+            }
 
             window.addEventListener('keydown', function(e) {
                 if (e.code === 'ArrowUp' || e.code === 'KeyW') state.gas = true;
