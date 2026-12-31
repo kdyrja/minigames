@@ -845,13 +845,38 @@
             var stations = [];
             function createPerson(color, x, y, z) {
                 var g = new THREE.Group();
-                var legs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.34), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-                legs.position.y = 0.28;
-                var body = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.9, 0.44), new THREE.MeshLambertMaterial({ color: color }));
-                body.position.y = 0.98;
-                var head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), new THREE.MeshLambertMaterial({ color: 0xf0be86 }));
-                head.position.y = 1.72;
-                g.add(legs, body, head);
+                var skin = new THREE.MeshStandardMaterial({ color: 0xe8ba8a, roughness: 0.78 });
+                var pants = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+                var shirt = new THREE.MeshStandardMaterial({ color: color, roughness: 0.8 });
+                var bootMat = new THREE.MeshStandardMaterial({ color: 0x2a1f1a, roughness: 0.9 });
+                var hairMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.9 });
+
+                // Nohy a boty
+                [-0.14, 0.14].forEach(function(lx) {
+                    var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.52, 8), pants);
+                    leg.position.set(lx, 0.34, 0); leg.castShadow = true; g.add(leg);
+                    var boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.26), bootMat);
+                    boot.position.set(lx, 0.07, 0.04); g.add(boot);
+                });
+                // Trup
+                var body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.78, 0.36), shirt);
+                body.position.y = 0.98; body.castShadow = true; g.add(body);
+                // Ruce
+                [-0.36, 0.36].forEach(function(ax) {
+                    var sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.52, 8), shirt);
+                    sleeve.position.set(ax, 1.04, 0); sleeve.rotation.z = ax > 0 ? 0.1 : -0.1; g.add(sleeve);
+                    var hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), skin);
+                    hand.position.set(ax * 1.06, 0.76, 0); g.add(hand);
+                });
+                // Hlava, vlasy, oči
+                var head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), skin);
+                head.position.y = 1.66; head.castShadow = true; g.add(head);
+                var hair = new THREE.Mesh(new THREE.SphereGeometry(0.29, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+                hair.position.set(0, 1.69, -0.02); g.add(hair);
+                [-0.09, 0.09].forEach(function(ex) {
+                    var eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), new THREE.MeshBasicMaterial({ color: 0x111827 }));
+                    eye.position.set(ex, 1.67, 0.24); g.add(eye);
+                });
                 g.position.set(x, y, z);
                 return g;
             }
@@ -1007,86 +1032,320 @@
             createWindTurbine(15, 105);
             createWindTurbine(35, 112);
 
-            // ---------- 11. DETAILNÍ VLAKY ----------
-            function addBogieWheels(g) {
-                [-1.62, 1.62].forEach(function(wx) {
-                    [-2.4, -1.2, 1.2, 2.4].forEach(function(wz) {
-                        var w = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.34, 12), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-                        w.rotation.z = Math.PI / 2; w.position.set(wx, 0.72, wz); g.add(w);
+            // ---------- 11. DETAILNÍ MEDIUM-POLY VLAKY ----------
+            function createRoundedBox(w, h, d, r, mat) {
+                var s = new THREE.Shape();
+                var hw = w / 2 - r, hh = h / 2 - r;
+                s.moveTo(-hw, -hh - r);
+                s.lineTo(hw, -hh - r);
+                s.quadraticCurveTo(hw + r, -hh - r, hw + r, -hh);
+                s.lineTo(hw + r, hh);
+                s.quadraticCurveTo(hw + r, hh + r, hw, hh + r);
+                s.lineTo(-hw, hh + r);
+                s.quadraticCurveTo(-hw - r, hh + r, -hw - r, hh);
+                s.lineTo(-hw - r, -hh);
+                s.quadraticCurveTo(-hw - r, -hh - r, -hw, -hh - r);
+                var geo = new THREE.ExtrudeGeometry(s, {
+                    depth: Math.max(0.05, d - r * 2),
+                    bevelEnabled: true,
+                    bevelSegments: 2,
+                    steps: 1,
+                    bevelSize: r * 0.55,
+                    bevelThickness: r * 0.55
+                });
+                geo.center();
+                var mesh = new THREE.Mesh(geo, mat);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                return mesh;
+            }
+
+            function addBuffers(g, zPos, mat) {
+                var bufMat = mat || new THREE.MeshStandardMaterial({ color: 0x26292e, metalness: 0.45, roughness: 0.5 });
+                [-1.02, 1.02].forEach(function(bx) {
+                    var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.52, 10), bufMat);
+                    stem.rotation.x = Math.PI / 2; stem.position.set(bx, 1.12, zPos); g.add(stem);
+                    var plate = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 12), bufMat);
+                    plate.rotation.x = Math.PI / 2; plate.position.set(bx, 1.12, zPos + (zPos > 0 ? 0.26 : -0.26)); g.add(plate);
+                });
+                // Spřáhlo uprostřed
+                var hook = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.46), bufMat);
+                hook.position.set(0, 1.05, zPos + (zPos > 0 ? 0.15 : -0.15)); g.add(hook);
+            }
+
+            function addBogieWheels(g, wheelColor, frameColor) {
+                var tireMat = new THREE.MeshStandardMaterial({ color: wheelColor || 0x1e2228, roughness: 0.55, metalness: 0.45 });
+                var rimMat = new THREE.MeshStandardMaterial({ color: 0x9aa4b2, metalness: 0.6, roughness: 0.35 });
+                var frameMat = new THREE.MeshStandardMaterial({ color: frameColor || 0x2c323b, roughness: 0.65, metalness: 0.3 });
+
+                [-2.2, 2.2].forEach(function(bz) {
+                    // Rám podvozku
+                    var sideL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 2.35), frameMat);
+                    sideL.position.set(-1.72, 0.88, bz); g.add(sideL);
+                    var sideR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 2.35), frameMat);
+                    sideR.position.set(1.72, 0.88, bz); g.add(sideR);
+                    var bolster = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.34, 0.65), frameMat);
+                    bolster.position.set(0, 0.9, bz); g.add(bolster);
+                    // Kola + disky
+                    [-0.78, 0.78].forEach(function(oz) {
+                        [-1.56, 1.56].forEach(function(wx) {
+                            var w = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.3, 18), tireMat);
+                            w.rotation.z = Math.PI / 2; w.position.set(wx, 0.7, bz + oz); w.castShadow = true; g.add(w);
+                            var rim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.34, 14), rimMat);
+                            rim.rotation.z = Math.PI / 2; rim.position.set(wx, 0.7, bz + oz); g.add(rim);
+                        });
                     });
                 });
             }
+
             function buildPassengerCar(bodyCol, stripeCol) {
                 var g = new THREE.Group();
-                var base = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.52, 8.2), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+                var darkMat = new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.7, metalness: 0.25 });
+                var bodyMat = new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.44, metalness: 0.14 });
+                var stripeMat = new THREE.MeshStandardMaterial({ color: stripeCol, roughness: 0.45 });
+                var roofMat = new THREE.MeshStandardMaterial({ color: 0xadb6c2, roughness: 0.52, metalness: 0.22 });
+                var glassMat = new THREE.MeshStandardMaterial({ color: 0x76b8de, roughness: 0.16, metalness: 0.42 });
+                var frameMat = new THREE.MeshStandardMaterial({ color: 0x1f242b, roughness: 0.6 });
+
+                var base = createRoundedBox(3.3, 0.48, 8.2, 0.08, darkMat);
                 base.position.y = 1.12; g.add(base);
-                var body = new THREE.Mesh(new THREE.BoxGeometry(3.15, 2.5, 7.8), new THREE.MeshLambertMaterial({ color: bodyCol }));
-                body.position.y = 2.6; body.castShadow = true; g.add(body);
-                var stripe = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.38, 7.84), new THREE.MeshBasicMaterial({ color: stripeCol }));
-                stripe.position.y = 2.05; g.add(stripe);
-                var roof = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.42, 8.0), new THREE.MeshLambertMaterial({ color: 0xbac4d1 }));
-                roof.position.y = 4.02; g.add(roof);
-                [-2.4, -0.8, 0.8, 2.4].forEach(function(wz) {
-                    var win = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.95, 1.1), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+                var body = createRoundedBox(3.18, 2.52, 7.9, 0.16, bodyMat);
+                body.position.y = 2.6; g.add(body);
+                var stripe = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.38, 7.82), stripeMat);
+                stripe.position.y = 2.02; g.add(stripe);
+
+                // Oblá střecha s klimatizačními jednotkami
+                var roof = new THREE.Mesh(new THREE.CylinderGeometry(1.64, 1.64, 7.92, 16, 1, false, 0, Math.PI), roofMat);
+                roof.rotation.z = Math.PI / 2; roof.rotation.x = Math.PI / 2;
+                roof.scale.set(0.32, 1, 1); roof.position.y = 3.8; roof.castShadow = true; g.add(roof);
+                [-2.0, 2.0].forEach(function(az) {
+                    var ac = createRoundedBox(1.5, 0.26, 1.35, 0.06, darkMat);
+                    ac.position.set(0, 4.3, az); g.add(ac);
+                });
+
+                // Rámovaná okna + dveře na koncích
+                [-2.05, -0.68, 0.68, 2.05].forEach(function(wz) {
+                    var fr = new THREE.Mesh(new THREE.BoxGeometry(3.24, 1.02, 1.08), frameMat);
+                    fr.position.set(0, 2.9, wz); g.add(fr);
+                    var win = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.88, 0.94), glassMat);
                     win.position.set(0, 2.9, wz); g.add(win);
                 });
+                [-3.32, 3.32].forEach(function(dz) {
+                    var door = new THREE.Mesh(new THREE.BoxGeometry(3.24, 2.02, 0.72), darkMat);
+                    door.position.set(0, 2.38, dz); g.add(door);
+                    var dwin = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.72, 0.42), glassMat);
+                    dwin.position.set(0, 2.86, dz); g.add(dwin);
+                });
+
+                // Přechodové měchy mezi vozy
+                [-4.05, 4.05].forEach(function(cz) {
+                    var bellows = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.3, 0.35), frameMat);
+                    bellows.position.set(0, 2.55, cz); g.add(bellows);
+                });
+
+                addBuffers(g, 4.12); addBuffers(g, -4.12);
                 addBogieWheels(g);
                 return g;
             }
+
             function buildElectricTrain() {
                 var g = new THREE.Group();
-                var base = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.55, 8.8), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+                var blue = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.38, metalness: 0.22 });
+                var darkBlue = new THREE.MeshStandardMaterial({ color: 0x075985, roughness: 0.42, metalness: 0.18 });
+                var white = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.46 });
+                var dark = new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.68, metalness: 0.3 });
+                var silver = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.4, metalness: 0.55 });
+                var glassMat = new THREE.MeshStandardMaterial({ color: 0x76c0e8, roughness: 0.14, metalness: 0.48 });
+                var pantoYellow = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.42, metalness: 0.3 });
+
+                var base = createRoundedBox(3.32, 0.54, 8.9, 0.1, dark);
                 base.position.y = 1.12; g.add(base);
-                var body = new THREE.Mesh(new THREE.BoxGeometry(3.18, 2.55, 8.2), new THREE.MeshLambertMaterial({ color: 0x0369a1 }));
-                body.position.y = 2.65; body.castShadow = true; g.add(body);
-                var stripe = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.48, 8.26), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
-                stripe.position.y = 2.25; g.add(stripe);
-                var nose = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.75, 1.1), new THREE.MeshLambertMaterial({ color: 0x075985 }));
-                nose.position.set(0, 2.2, 4.35); g.add(nose);
-                var glass = new THREE.Mesh(new THREE.BoxGeometry(2.75, 1.05, 0.25), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
-                glass.position.set(0, 3.1, 4.12); g.add(glass);
-                [-1.5, 1.5].forEach(function(pz) {
-                    var panto = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 0.22), new THREE.MeshLambertMaterial({ color: 0xeab308 }));
-                    panto.position.set(0, 4.32, pz); g.add(panto);
+                // Pluh pod čelem
+                var plow = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.46, 0.65), dark);
+                plow.position.set(0, 0.65, 4.45); plow.rotation.x = 0.28; g.add(plow);
+
+                // Hlavní skříň se zkoseným aerodynamickým čelem
+                var body = createRoundedBox(3.2, 2.56, 7.6, 0.18, blue);
+                body.position.set(0, 2.65, -0.35); g.add(body);
+                var stripe = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.48, 7.8), white);
+                stripe.position.set(0, 2.22, -0.25); g.add(stripe);
+
+                // Aerodynamický nos (extrudovaný profil)
+                var nShape = new THREE.Shape();
+                nShape.moveTo(-0.4, 1.32);
+                nShape.lineTo(1.55, 1.32);
+                nShape.lineTo(1.72, 1.98);
+                nShape.lineTo(1.25, 2.65);
+                nShape.lineTo(0.45, 3.85);
+                nShape.lineTo(-0.4, 3.85);
+                nShape.closePath();
+                var nGeo = new THREE.ExtrudeGeometry(nShape, { depth: 2.95, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 2 });
+                nGeo.translate(0, 0, -1.475);
+                nGeo.rotateY(-Math.PI / 2);
+                var nose = new THREE.Mesh(nGeo, darkBlue);
+                nose.position.set(0, 0, 3.4); nose.castShadow = true; g.add(nose);
+
+                // Šikmé čelní sklo a boční okna kabiny
+                var glass = createRoundedBox(2.55, 0.96, 0.18, 0.05, glassMat);
+                glass.position.set(0, 3.12, 4.18); glass.rotation.x = -0.45; g.add(glass);
+                [-1.63, 1.63].forEach(function(sx) {
+                    var sw = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 1.4), glassMat);
+                    sw.position.set(sx, 3.05, 2.35); g.add(sw);
+                    // Zpětná zrcátka
+                    var mir = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.14), dark);
+                    mir.position.set(sx * 1.09, 3.02, 3.15); g.add(mir);
+                    // Stříbrné ventilační mřížky na bocích
+                    var louver = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 3.6), silver);
+                    louver.position.set(sx, 3.05, -0.8); g.add(louver);
                 });
-                [-0.95, 0.95].forEach(function(lx) {
-                    var hl = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-                    hl.position.set(lx, 1.85, 4.9); g.add(hl);
+
+                // Oblá střecha a dva detailní nůžkové pantografy
+                var roof = createRoundedBox(2.9, 0.36, 7.6, 0.12, silver);
+                roof.position.set(0, 4.02, -0.35); g.add(roof);
+                [-1.8, 1.2].forEach(function(pz) {
+                    var pg = new THREE.Group();
+                    pg.position.set(0, 4.2, pz);
+                    var pBase = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 0.95), dark);
+                    pg.add(pBase);
+                    var arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.82, 0.08), pantoYellow);
+                    arm1.position.set(-0.28, 0.42, -0.18); arm1.rotation.x = 0.45; pg.add(arm1);
+                    var arm2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.82, 0.08), pantoYellow);
+                    arm2.position.set(0.28, 0.42, -0.18); arm2.rotation.x = 0.45; pg.add(arm2);
+                    var arm3 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.82, 0.08), pantoYellow);
+                    arm3.position.set(-0.28, 0.92, 0.08); arm3.rotation.x = -0.45; pg.add(arm3);
+                    var arm4 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.82, 0.08), pantoYellow);
+                    arm4.position.set(0.28, 0.92, 0.08); arm4.rotation.x = -0.45; pg.add(arm4);
+                    var strip = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.14), silver);
+                    strip.position.set(0, 1.32, 0.25); pg.add(strip);
+                    g.add(pg);
                 });
+
+                // 3 reflektory (dole dva + nahoře dálkový)
+                [[-0.92, 1.92, 4.98], [0.92, 1.92, 4.98], [0, 3.68, 3.92]].forEach(function(hp) {
+                    var hl = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                    hl.position.set(hp[0], hp[1], hp[2]); g.add(hl);
+                });
+
+                addBuffers(g, 4.65); addBuffers(g, -4.45);
                 addBogieWheels(g);
                 return [g, buildPassengerCar(0x0284c7, 0xe2e8f0), buildPassengerCar(0x0369a1, 0xeab308), buildPassengerCar(0x0284c7, 0xe2e8f0)];
             }
+
             function buildSteamTrain() {
                 var g = new THREE.Group();
-                var base = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.55, 8.8), new THREE.MeshLambertMaterial({ color: 0x991b1b }));
+                var iron = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.58, metalness: 0.48 });
+                var red = new THREE.MeshStandardMaterial({ color: 0x9f1e1e, roughness: 0.48, metalness: 0.16 });
+                var brass = new THREE.MeshStandardMaterial({ color: 0xd9a81e, roughness: 0.3, metalness: 0.72 });
+                var dark = new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.72, metalness: 0.35 });
+                var glassMat = new THREE.MeshStandardMaterial({ color: 0x8cc9eb, roughness: 0.16, metalness: 0.4 });
+
+                // Rám lokomotivy a červený pluh (cowcatcher)
+                var base = createRoundedBox(3.15, 0.58, 9.0, 0.08, red);
                 base.position.y = 1.12; g.add(base);
-                var boiler = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.28, 5.4, 14), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-                boiler.rotation.x = Math.PI / 2; boiler.position.set(0, 2.65, 1.3); boiler.castShadow = true; g.add(boiler);
-                var chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.36, 1.9, 10), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
-                chimney.position.set(0, 4.25, 2.9); g.add(chimney);
-                var dome = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 10), new THREE.MeshLambertMaterial({ color: 0xeab308 }));
-                dome.position.set(0, 3.88, 0.85); g.add(dome);
-                var cab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.95, 2.7), new THREE.MeshLambertMaterial({ color: 0xb91c1c }));
-                cab.position.set(0, 2.85, -2.7); cab.castShadow = true; g.add(cab);
-                var cabRoof = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.38, 3.15), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-                cabRoof.position.set(0, 4.42, -2.7); g.add(cabRoof);
-                addBogieWheels(g);
-                return [g, buildPassengerCar(0x15803d, 0xeab308), buildPassengerCar(0x991b1b, 0xfef3c7), buildPassengerCar(0x15803d, 0xeab308)];
+                var cow = new THREE.Mesh(new THREE.ConeGeometry(1.65, 1.4, 4), red);
+                cow.rotation.y = Math.PI / 4; cow.rotation.x = Math.PI * 0.18;
+                cow.position.set(0, 0.72, 4.55); cow.scale.set(1.0, 0.72, 0.65); g.add(cow);
+
+                // Válcový kotel s mosaznými obručemi
+                var boiler = new THREE.Mesh(new THREE.CylinderGeometry(1.26, 1.26, 5.5, 22), iron);
+                boiler.rotation.x = Math.PI / 2; boiler.position.set(0, 2.68, 1.35); boiler.castShadow = true; g.add(boiler);
+                [0.2, 1.8, 3.2].forEach(function(bz) {
+                    var band = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.12, 22), brass);
+                    band.rotation.x = Math.PI / 2; band.position.set(0, 2.68, bz); g.add(band);
+                });
+                // Dýmnice a dveře vepředu
+                var smokeDoor = new THREE.Mesh(new THREE.SphereGeometry(1.16, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.38), dark);
+                smokeDoor.rotation.x = Math.PI / 2; smokeDoor.position.set(0, 2.68, 3.72); g.add(smokeDoor);
+
+                // Komín s ozdobným lemem a mosazné dómy
+                var chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.34, 1.85, 16), dark);
+                chimney.position.set(0, 4.22, 3.05); chimney.castShadow = true; g.add(chimney);
+                var cRim = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.08, 8, 16), brass);
+                cRim.rotation.x = Math.PI / 2; cRim.position.set(0, 5.05, 3.05); g.add(cRim);
+
+                var dome1 = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), brass);
+                dome1.position.set(0, 3.85, 1.2); g.add(dome1);
+                var dome2 = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.65, 14), brass);
+                dome2.position.set(0, 3.82, -0.3); g.add(dome2);
+
+                // Parní válce na bocích + ojnice
+                [-1.78, 1.78].forEach(function(cx) {
+                    var cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 1.5, 14), iron);
+                    cyl.rotation.x = Math.PI / 2; cyl.position.set(cx, 1.05, 3.05); g.add(cyl);
+                    var rod = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 4.1), new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.72, roughness: 0.25 }));
+                    rod.position.set(cx * 1.02, 0.82, 0.9); g.add(rod);
+                    var stepBoard = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 5.2), red);
+                    stepBoard.position.set(cx * 0.92, 1.65, 1.2); g.add(stepBoard);
+                });
+
+                // Čelní velký reflektor
+                var hCase = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.42, 14), brass);
+                hCase.rotation.x = Math.PI / 2; hCase.position.set(0, 3.55, 4.15); g.add(hCase);
+                var hGlow = new THREE.Mesh(new THREE.CircleGeometry(0.32, 14), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                hGlow.position.set(0, 3.55, 4.38); g.add(hGlow);
+
+                // Kabina strojvedoucího s okny a zaoblenou střechou
+                var cab = createRoundedBox(3.22, 2.95, 2.75, 0.14, red);
+                cab.position.set(0, 2.86, -2.72); g.add(cab);
+                [-1.63, 1.63].forEach(function(wx) {
+                    var cw = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.92, 1.1), glassMat);
+                    cw.position.set(wx, 3.35, -2.72); g.add(cw);
+                });
+                var cabRoof = createRoundedBox(3.62, 0.34, 3.25, 0.12, dark);
+                cabRoof.position.set(0, 4.42, -2.72); g.add(cabRoof);
+
+                addBuffers(g, 4.5); addBuffers(g, -4.5);
+                addBogieWheels(g, 0x991b1b, 0x1e2228);
+                return [g, buildPassengerCar(0x166534, 0xeab308), buildPassengerCar(0x991b1b, 0xfef3c7), buildPassengerCar(0x166534, 0xeab308)];
             }
+
             function buildDieselTrain() {
                 var g = new THREE.Group();
-                var base = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.55, 8.8), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+                var orange = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.44, metalness: 0.16 });
+                var yellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42 });
+                var dark = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.72, metalness: 0.28 });
+                var silver = new THREE.MeshStandardMaterial({ color: 0x9aa4b2, roughness: 0.45, metalness: 0.5 });
+                var glassMat = new THREE.MeshStandardMaterial({ color: 0x76b8de, roughness: 0.16, metalness: 0.42 });
+
+                var base = createRoundedBox(3.32, 0.56, 8.9, 0.1, dark);
                 base.position.y = 1.12; g.add(base);
-                var body = new THREE.Mesh(new THREE.BoxGeometry(3.18, 2.55, 8.1), new THREE.MeshLambertMaterial({ color: 0xea580c }));
-                body.position.y = 2.65; body.castShadow = true; g.add(body);
-                var stripe = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.52, 8.16), new THREE.MeshBasicMaterial({ color: 0xeab308 }));
-                stripe.position.y = 2.15; g.add(stripe);
-                var glass = new THREE.Mesh(new THREE.BoxGeometry(2.75, 1.0, 0.25), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
-                glass.position.set(0, 3.05, 4.08); g.add(glass);
-                [-0.95, 0.95].forEach(function(lx) {
-                    var hl = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-                    hl.position.set(lx, 1.85, 4.18); g.add(hl);
+                // Palivová nádrž mezi podvozky
+                var tank = createRoundedBox(2.55, 0.65, 2.5, 0.1, dark);
+                tank.position.set(0, 0.72, 0); g.add(tank);
+
+                // Tělo motorové lokomotivy
+                var body = createRoundedBox(3.12, 2.54, 7.9, 0.18, orange);
+                body.position.set(0, 2.65, -0.1); g.add(body);
+                var stripe = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.46, 7.82), yellow);
+                stripe.position.set(0, 2.12, -0.1); g.add(stripe);
+
+                // Čelní šikmé sklo a mřížka chladiče
+                var glass = createRoundedBox(2.65, 0.96, 0.2, 0.05, glassMat);
+                glass.position.set(0, 3.12, 3.9); glass.rotation.x = -0.16; g.add(glass);
+                var grill = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.78, 0.18), dark);
+                grill.position.set(0, 1.98, 3.96); g.add(grill);
+
+                // Boční žaluzie, zábradlí podél ochozů a výfuk na střeše
+                [-1.6, 1.6].forEach(function(sx) {
+                    var vent = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.92, 3.4), dark);
+                    vent.position.set(sx, 3.05, -0.8); g.add(vent);
+                    var sw = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 1.35), glassMat);
+                    sw.position.set(sx, 3.08, 2.35); g.add(sw);
+                    // Stříbrné madlo u dveří
+                    var rail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.85, 8), silver);
+                    rail.position.set(sx * 1.05, 2.35, 3.55); g.add(rail);
                 });
+                var roofUnit = createRoundedBox(2.35, 0.38, 4.4, 0.1, dark);
+                roofUnit.position.set(0, 4.02, -0.65); g.add(roofUnit);
+                var exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.55, 10), silver);
+                exhaust.position.set(0, 4.35, 0.35); g.add(exhaust);
+
+                [[-0.95, 1.88, 4.04], [0.95, 1.88, 4.04], [0, 3.75, 3.85]].forEach(function(hp) {
+                    var hl = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                    hl.position.set(hp[0], hp[1], hp[2]); g.add(hl);
+                });
+
+                addBuffers(g, 4.55); addBuffers(g, -4.55);
                 addBogieWheels(g);
                 return [g, buildPassengerCar(0xd97706, 0xfff7ed), buildPassengerCar(0xea580c, 0xfacc15), buildPassengerCar(0xd97706, 0xfff7ed)];
             }
