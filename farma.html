@@ -96,7 +96,24 @@
             color: #92400e;
             box-shadow: 0 5px 12px rgba(0, 0, 0, 0.16);
         }
-        .score-pill.bales { border-color: #eab308; color: #854d0e; }
+                .score-pill.bales { border-color: #eab308; color: #854d0e; }
+        .exit-btn {
+            background: rgba(239, 68, 68, 0.94);
+            border: 3px solid #ffffff;
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-size: 14px;
+            font-weight: 900;
+            color: #ffffff;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            box-shadow: 0 5px 12px rgba(0, 0, 0, 0.22);
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .exit-btn:active { transform: scale(0.93); }
 
         /* Přepínač strojů */
         #vehicle-selector {
@@ -308,6 +325,7 @@
             .vehicle-btn .icon { font-size: 20px; }
             .vehicle-btn .label { display: none; }
             .score-pill { font-size: 15px; padding: 5px 9px; }
+            .exit-btn { padding: 5px 10px; font-size: 12px; }
             .tilt-btn { padding: 6px 10px; font-size: 12px; }
             .steer-btn { width: 66px; height: 66px; font-size: 30px; }
             .fun-btn { width: 58px; height: 58px; font-size: 24px; }
@@ -378,6 +396,7 @@
 
     <div id="top-bar">
         <div class="hud-group">
+            <a class="exit-btn" href="index.html"><span>⬅</span><span>EXIT</span></a>
             <div class="score-pill" title="Obilí v silu">
                 <span>🌾</span><span id="score-grain">0</span>
             </div>
@@ -767,8 +786,21 @@
                 var g = new THREE.Group();
                 var body = createRoundedBox(24, 10, 14, 0.35, new THREE.MeshStandardMaterial({ color: 0x6c7a8c, roughness: 0.78 }));
                 body.position.y = 5; g.add(body);
-                var roof = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.2, 24.8, 16, 1, false, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.25 }));
-                roof.rotation.z = Math.PI / 2; roof.rotation.x = Math.PI / 2; roof.position.y = 9.5; roof.scale.set(0.42, 1, 1); g.add(roof);
+                var archShape = new THREE.Shape();
+                archShape.moveTo(-7.6, 0);
+                archShape.quadraticCurveTo(0, 6.2, 7.6, 0);
+                archShape.closePath();
+                var roofGeo = new THREE.ExtrudeGeometry(archShape, {
+                    depth: 24.8,
+                    bevelEnabled: false,
+                    curveSegments: 16
+                });
+                roofGeo.center();
+                var roof = new THREE.Mesh(roofGeo, new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.25 }));
+                roof.rotation.y = Math.PI / 2;
+                roof.position.y = 11.4;
+                roof.castShadow = true;
+                g.add(roof);
                 [-7, 0, 7].forEach(function(vx) {
                     var vent = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 1.6, 12), new THREE.MeshStandardMaterial({ color: 0xb6c2d0, metalness: 0.4, roughness: 0.5 }));
                     vent.position.set(vx, 12.6, 0); g.add(vent);
@@ -882,24 +914,70 @@
             function createField(cx, cz, w, d, type) {
                 var p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: soilTex, roughness: 0.98 }));
                 p.rotation.x = -Math.PI / 2; p.position.set(cx, 0.03, cz); p.receiveShadow = true; scene.add(p);
-                var step = 3.2;
-                var wheatMat = new THREE.MeshStandardMaterial({ color: type === 'barley' ? 0xc29e2a : 0xa67c19, roughness: 0.9 });
+                var step = type === 'corn' ? 3.2 : 2.6;
+
+                var stemMat = new THREE.MeshStandardMaterial({ color: type === 'barley' ? 0xb59532 : 0xa17c22, roughness: 0.92 });
+                var earMat = new THREE.MeshStandardMaterial({ color: type === 'barley' ? 0xdec045 : 0xd4a226, roughness: 0.85 });
+                var stubbleMat = new THREE.MeshStandardMaterial({ color: 0x9c7c32, roughness: 0.96 });
                 var cornMat = new THREE.MeshStandardMaterial({ color: 0x236e2f, roughness: 0.85 });
+                var cornLeafMat = new THREE.MeshStandardMaterial({ color: 0x2f853a, roughness: 0.88, side: THREE.DoubleSide });
                 var cobMat = new THREE.MeshStandardMaterial({ color: 0xd4a726, roughness: 0.75 });
+
+                var wheatStemGeo = new THREE.CylinderGeometry(0.06, 0.075, 1.45, 5);
+                var wheatEarGeo = new THREE.CylinderGeometry(0.11, 0.08, 0.55, 6);
+                var wheatStubGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.36, 5);
+                var cornLeafGeo = new THREE.PlaneGeometry(0.32, 1.15);
+
                 for (var x = cx - w / 2 + 2; x <= cx + w / 2 - 2; x += step) {
                     for (var z = cz - d / 2 + 2; z <= cz + d / 2 - 2; z += step) {
-                        var s;
+                        var root = new THREE.Group();
+                        root.position.set(x + (Math.random() - 0.5) * 0.45, 0, z + (Math.random() - 0.5) * 0.45);
+
+                        var full = new THREE.Group();
+                        var stubble = new THREE.Group();
+                        stubble.visible = false;
+
                         if (type === 'corn') {
-                            s = new THREE.Group();
-                            var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 2.8, 7), cornMat); stem.position.y = 1.4;
-                            var cob = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.75, 7), cobMat); cob.position.set(0.28, 1.5, 0.18); cob.rotation.z = -0.35;
-                            s.add(stem, cob);
+                            var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 2.9, 6), cornMat);
+                            stem.position.y = 1.45;
+                            var cob = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.7, 6), cobMat);
+                            cob.position.set(0.24, 1.5, 0.14); cob.rotation.z = -0.35;
+                            full.add(stem, cob);
+                            for (var li = 0; li < 4; li++) {
+                                var leaf = new THREE.Mesh(cornLeafGeo, cornLeafMat);
+                                var la = (li / 4) * Math.PI * 2 + Math.random() * 0.4;
+                                leaf.position.set(Math.sin(la) * 0.36, 1.1 + li * 0.36, Math.cos(la) * 0.36);
+                                leaf.rotation.set(Math.cos(la) * 0.7, la, Math.sin(la) * -0.7);
+                                full.add(leaf);
+                            }
+                            var cStub = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.45, 6), cornMat);
+                            cStub.position.y = 0.22;
+                            stubble.add(cStub);
                         } else {
-                            s = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.65, 1.85, 6), wheatMat); s.position.y = 0.92;
+                            // Trs 5 tenkých stébel se zlatavým klasem
+                            for (var k = 0; k < 5; k++) {
+                                var ox = (Math.random() - 0.5) * 1.15;
+                                var oz = (Math.random() - 0.5) * 1.15;
+                                var tiltX = (Math.random() - 0.5) * 0.18;
+                                var tiltZ = (Math.random() - 0.5) * 0.18;
+                                var stalk = new THREE.Mesh(wheatStemGeo, stemMat);
+                                stalk.position.set(ox, 0.72, oz);
+                                stalk.rotation.set(tiltX, 0, tiltZ);
+                                var ear = new THREE.Mesh(wheatEarGeo, earMat);
+                                ear.position.set(ox + tiltZ * -0.8, 1.56, oz + tiltX * 0.8);
+                                ear.rotation.set(tiltX * 1.4, 0, tiltZ * 1.4);
+                                full.add(stalk, ear);
+
+                                var stMesh = new THREE.Mesh(wheatStubGeo, stubbleMat);
+                                stMesh.position.set(ox, 0.18, oz);
+                                stMesh.rotation.set(tiltX * 0.5, 0, tiltZ * 0.5);
+                                stubble.add(stMesh);
+                            }
                         }
-                        s.position.x = x; s.position.z = z;
-                        s.userData = { harvested: false, regrowTimer: 0, type: type };
-                        scene.add(s); cropStalks.push(s);
+                        root.add(full, stubble);
+                        root.userData = { harvested: false, regrowTimer: 0, type: type, full: full, stubble: stubble };
+                        scene.add(root);
+                        cropStalks.push(root);
                     }
                 }
             }
@@ -1438,13 +1516,13 @@
 
                 // Výsypná otočná šedá roura
                 var pipePivot = new THREE.Group();
-                pipePivot.position.set(-1.55, 3.25, -1.2);
+                pipePivot.position.set(-1.55, 3.25, -1.45);
                 var pipeArm = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 6.2, 14), silver);
                 pipeArm.rotation.z = Math.PI / 2; pipeArm.position.set(-3.0, 0.5, 0); pipeArm.castShadow = true;
                 var pipeSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.16, 0.9, 14), silver);
                 pipeSpout.position.set(-5.9, 0.08, 0);
                 pipePivot.add(pipeArm, pipeSpout);
-                pipePivot.rotation.y = Math.PI * 0.48;
+                pipePivot.rotation.y = -Math.PI * 0.48;
                 g.add(pipePivot);
 
                 var grainFill = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 2.3), yellow);
@@ -2047,14 +2125,18 @@
                     if (!st.userData.harvested) {
                         var dx = bx - st.position.x, dz = bz - st.position.z;
                         if (dx * dx + dz * dz < 16) {
-                            st.userData.harvested = true; st.userData.regrowTimer = 35; st.visible = false;
+                            st.userData.harvested = true; st.userData.regrowTimer = 35;
+                            st.userData.full.visible = false; st.userData.stubble.visible = true;
                             combine.cargo++; combine.grainFill.visible = true;
                             spawnBurst(st.position, st.userData.type === 'corn' ? 0x22c55e : 0xfacc15, 5);
                             Sound.playPop(true); updateUI();
                         }
                     } else {
                         st.userData.regrowTimer -= dt;
-                        if (st.userData.regrowTimer <= 0) { st.userData.harvested = false; st.visible = true; }
+                        if (st.userData.regrowTimer <= 0) {
+                            st.userData.harvested = false;
+                            st.userData.full.visible = true; st.userData.stubble.visible = false;
+                        }
                     }
                 }
 
@@ -2110,7 +2192,7 @@
                     }
                 } else {
                     state.transferActive = false; transferRing.visible = false;
-                    combine.pipePivot.rotation.y += (Math.PI * 0.48 - combine.pipePivot.rotation.y) * Math.min(1, dt * 5);
+                    combine.pipePivot.rotation.y += (-Math.PI * 0.48 - combine.pipePivot.rotation.y) * Math.min(1, dt * 5);
                 }
 
                 var tr = actors.tractor;
