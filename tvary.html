@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Tvary a dírky</title>
+<style>
+  :root{
+    --bg:#e9f2ee;
+    --ink:#2e3a36;
+    --muted:#64736c;
+    --board:#f7e9d2;
+    --board-edge:#e3cda6;
+    --tray:rgba(255,255,255,.55);
+    --hole:#4a4238;
+    --hole-shadow:rgba(255,255,255,.65);
+    --card:#ffffff;
+    --pill:#ffffff;
+    --ok-bg:#dff2e2; --ok-ink:#256b3a;
+    --no-bg:#fbe4e0; --no-ink:#9c3a32;
+    --accent:#2f9e63;
+    --ring:#2f9e63;
+    --target:#e8a13a;
+    --cell:120px;
+    --gap:10px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#1d2422;
+      --ink:#e8efec;
+      --muted:#9fb0a8;
+      --board:#3b342a;
+      --board-edge:#574c3a;
+      --tray:rgba(255,255,255,.07);
+      --hole:#171310;
+      --hole-shadow:rgba(255,255,255,.14);
+      --card:#2a332f;
+      --pill:#2a332f;
+      --ok-bg:#1e4030; --ok-ink:#a9dfba;
+      --no-bg:#4a2b27; --no-ink:#f2b8b0;
+      --accent:#3cb878;
+      --ring:#3cb878;
+      --target:#e8a13a;
+    }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif;
+    background:var(--bg);
+    color:var(--ink);
+    overflow:hidden;
+    overscroll-behavior:none;
+    -webkit-user-select:none; user-select:none;
+    -webkit-touch-callout:none;
+    padding:
+      max(env(safe-area-inset-top,0px),8px)
+      max(env(safe-area-inset-right,0px),12px)
+      max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px),10px)
+      max(env(safe-area-inset-left,0px),12px);
+    display:flex; flex-direction:column;
+  }
+  button{font:inherit; color:inherit; background:none; border:none; padding:0; cursor:pointer; touch-action:manipulation;}
+  button:focus-visible{outline:3px solid var(--ring); outline-offset:2px;}
+
+  /* ---------- horní lišta ---------- */
+  header{
+    display:flex; align-items:center;
+    gap:8px; min-height:48px;
+  }
+  .exit{
+    flex:none; min-height:44px; padding:8px 16px; border-radius:999px;
+    display:inline-flex; align-items:center;
+    background:var(--pill); color:var(--ink); text-decoration:none;
+    font-weight:700; font-size:16px; white-space:nowrap;
+    box-shadow:0 1px 4px rgba(0,0,0,.08);
+    touch-action:manipulation;
+  }
+  .exit:focus-visible{outline:3px solid var(--ring); outline-offset:2px;}
+  .exit:active{transform:scale(.97);}
+  .dots{display:flex; gap:2px; flex:none;}
+  .dot{
+    width:42px; height:42px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .dot span{
+    width:30px; height:30px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:15px; font-weight:700;
+    background:var(--pill); color:var(--muted);
+    border:2px solid transparent;
+    transition:background .2s,color .2s,border-color .2s;
+  }
+  .dot[aria-current="true"] span{background:var(--accent); color:#fff; border-color:var(--accent);}
+  .dot.done span{border-color:var(--accent); color:var(--accent);}
+  .round-title{flex:1; min-width:0; font-size:19px; font-weight:700; text-align:center; white-space:nowrap;}
+  .round-title .name{color:var(--muted); font-weight:600;}
+  @media (max-width:620px){ .round-title .name{display:none;} .round-title{font-size:17px;} }
+  .restart{
+    flex:none; min-height:44px; padding:8px 16px; border-radius:999px;
+    background:var(--pill); font-weight:700; font-size:16px; white-space:nowrap;
+    box-shadow:0 1px 4px rgba(0,0,0,.08);
+  }
+  @media (max-width:480px){
+    header{gap:6px;}
+    .dot{width:33px; height:42px;}
+    .dot span{width:27px; height:27px; font-size:14px;}
+    .exit,.restart{padding:8px 10px; font-size:15px;}
+    .round-title{display:none;}
+  }
+  .restart:active{transform:scale(.97);}
+
+  /* ---------- zpětná vazba ---------- */
+  .feedback-wrap{display:flex; justify-content:center; padding:6px 0 10px;}
+  #feedback{
+    min-height:48px; display:flex; align-items:center; justify-content:center;
+    padding:8px 22px; border-radius:999px; text-align:center;
+    background:var(--pill); font-size:clamp(18px,2.6vmin,24px); font-weight:700;
+    box-shadow:0 1px 5px rgba(0,0,0,.07);
+    transition:background .25s,color .25s;
+    max-width:100%;
+  }
+  #feedback.ok{background:var(--ok-bg); color:var(--ok-ink);}
+  #feedback.no{background:var(--no-bg); color:var(--no-ink);}
+
+  /* ---------- herní plocha ---------- */
+  main{
+    flex:1; min-height:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; touch-action:none;
+  }
+  .board,.tray{
+    display:flex; flex-wrap:wrap; justify-content:center;
+    gap:var(--gap);
+    border-radius:26px;
+    padding:16px 18px;
+    max-width:100%;
+  }
+  .board{background:var(--board); border:3px solid var(--board-edge); box-shadow:0 4px 14px rgba(0,0,0,.08);}
+  .tray{background:var(--tray); padding-top:12px; padding-bottom:12px;}
+
+  .hole-cell{display:flex; flex-direction:column; align-items:center; width:var(--cell);}
+  .hole{
+    width:var(--cell); height:var(--cell); border-radius:20px;
+    display:flex; align-items:center; justify-content:center;
+    touch-action:none; position:relative;
+    transition:box-shadow .15s, background .25s;
+  }
+  .hole .shape{display:block; pointer-events:none;}
+  .hole .shape svg{display:block; width:100%; height:auto;}
+  .hole:not(.filled) .shape svg{filter:drop-shadow(0 2px 0 var(--hole-shadow));}
+  .hole:not(.filled) svg *{fill:var(--hole); stroke:var(--hole);}
+  .hole:not(.filled) svg .line{fill:none;}
+  .hole.target{box-shadow:inset 0 0 0 4px var(--target); background:rgba(232,161,58,.14);}
+  .hole.filled{background:rgba(47,158,99,.13); pointer-events:none;}
+  .hole.filled .shape svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.15));}
+  .hole-label{
+    height:26px; line-height:26px; font-size:17px; font-weight:700;
+    color:var(--muted); text-align:center; white-space:nowrap;
+  }
+
+  .slot{width:var(--cell); height:var(--cell); position:relative;}
+  .piece{
+    position:absolute; inset:0; width:100%; height:100%;
+    border-radius:20px;
+    display:flex; align-items:center; justify-content:center;
+    touch-action:none;
+    transition:box-shadow .15s;
+  }
+  .piece .shape{display:block; pointer-events:none;}
+  .piece .shape svg{display:block; width:100%; height:auto; filter:drop-shadow(0 4px 4px rgba(0,0,0,.20));}
+  .piece.selected{box-shadow:inset 0 0 0 4px var(--ring); background:rgba(47,158,99,.10);}
+  .piece.selected .shape{transform:scale(1.05);}
+  .piece .shape{transition:transform .15s;}
+  .piece.dragging{z-index:60; cursor:grabbing;}
+  .piece.placed{visibility:hidden; pointer-events:none;}
+
+  /* ---------- hotovo ---------- */
+  .overlay{
+    position:fixed; inset:0; z-index:80;
+    background:rgba(28,38,34,.38);
+    display:flex; align-items:center; justify-content:center;
+    padding:20px;
+  }
+  .overlay[hidden]{display:none;}
+  .card{
+    background:var(--card); border-radius:28px; padding:34px 40px;
+    text-align:center; max-width:460px; width:100%;
+    box-shadow:0 12px 40px rgba(0,0,0,.22);
+  }
+  .card .check{
+    width:74px; height:74px; margin:0 auto 14px; border-radius:50%;
+    background:var(--ok-bg); color:var(--ok-ink);
+    display:flex; align-items:center; justify-content:center;
+    font-size:40px; font-weight:800;
+  }
+  .card h2{margin:0 0 8px; font-size:34px;}
+  .card p{margin:0 0 26px; font-size:19px; color:var(--muted);}
+  .card .buttons{display:flex; flex-direction:column; gap:12px;}
+  .btn{
+    min-height:60px; border-radius:18px; font-size:21px; font-weight:800;
+    padding:12px 20px;
+  }
+  .btn.primary{background:var(--accent); color:#fff;}
+  .btn.secondary{background:var(--tray); color:var(--ink); border:2px solid var(--board-edge);}
+  .btn:active{transform:scale(.98);}
+
+  @media (max-height:520px){
+    header{min-height:42px;}
+    .feedback-wrap{padding:2px 0 6px;}
+    #feedback{min-height:42px; font-size:18px;}
+    main{gap:8px;}
+    .board,.tray{padding:10px 14px; border-radius:20px;}
+    .hole-label{height:22px; line-height:22px; font-size:15px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none !important;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <a class="exit" href="index.html" aria-label="Ukončit hru a vrátit se na seznam her">✕ Ukončit</a>
+  <nav class="dots" id="dots" aria-label="Výběr kola"></nav>
+  <div class="round-title" id="roundTitle"></div>
+  <button class="restart" id="restartBtn" type="button">↻ Znovu</button>
+</header>
+
+<div class="feedback-wrap">
+  <div id="feedback" aria-live="polite"></div>
+</div>
+
+<main id="main">
+  <section class="board" id="board" aria-label="Deska s dírkami"></section>
+  <section class="tray" id="tray" aria-label="Tvary k přetažení"></section>
+</main>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="doneTitle" hidden>
+  <div class="card">
+    <div class="check" aria-hidden="true">✓</div>
+    <h2 id="doneTitle">Hotovo!</h2>
+    <p id="doneText">Všechny tvary jsou ve správných dírkách.</p>
+    <div class="buttons">
+      <button class="btn primary" id="nextBtn" type="button">Další kolo</button>
+      <button class="btn secondary" id="againBtn" type="button">Hrát znovu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ================= tvary (SVG, viewBox 0 0 100 100) ================= */
+  function solid(inner){ return inner; }
+  var SHAPES = {
+    circle:   { name:"kruh",        svg:function(c){ return '<circle cx="50" cy="50" r="40" fill="'+c+'" stroke="'+c+'" stroke-width="3"/>'; } },
+    oval:     { name:"ovál",        svg:function(c){ return '<ellipse cx="50" cy="50" rx="46" ry="31" fill="'+c+'" stroke="'+c+'" stroke-width="3"/>'; } },
+    square:   { name:"čtverec",     svg:function(c){ return '<rect x="12" y="12" width="76" height="76" rx="9" fill="'+c+'" stroke="'+c+'" stroke-width="3"/>'; } },
+    rect:     { name:"obdélník",    svg:function(c){ return '<rect x="5" y="25" width="90" height="50" rx="9" fill="'+c+'" stroke="'+c+'" stroke-width="3"/>'; } },
+    triangle: { name:"trojúhelník", svg:function(c){ return '<path d="M50 9 L92 88 L8 88 Z" fill="'+c+'" stroke="'+c+'" stroke-width="7" stroke-linejoin="round"/>'; } },
+    star:     { name:"hvězda",      svg:function(c){ return '<path d="M50 6 L61 37 L94 37 L67 56 L77 89 L50 69 L23 89 L33 56 L6 37 L39 37 Z" fill="'+c+'" stroke="'+c+'" stroke-width="6" stroke-linejoin="round"/>'; } },
+    heart:    { name:"srdce",       svg:function(c){ return '<path d="M50 88 C18 63 9 45 9 30 C9 16 19 7 31 7 C42 7 48 13 50 20 C52 13 58 7 69 7 C81 7 91 16 91 30 C91 45 82 63 50 88 Z" fill="'+c+'" stroke="'+c+'" stroke-width="5" stroke-linejoin="round"/>'; } },
+    cross:    { name:"kříž",        svg:function(c){ return '<path d="M37 8 h26 v29 h29 v26 h-29 v29 h-26 v-29 h-29 v-26 h29 Z" fill="'+c+'" stroke="'+c+'" stroke-width="6" stroke-linejoin="round"/>'; } },
+    hexagon:  { name:"šestiúhelník",svg:function(c){ return '<path d="M50 6 L88 28 L88 72 L50 94 L12 72 L12 28 Z" fill="'+c+'" stroke="'+c+'" stroke-width="6" stroke-linejoin="round"/>'; } },
+    moon:     { name:"měsíc",       svg:function(c){ return '<path d="M72 8 A43.7 43.7 0 1 0 72 92 A43.7 43.7 0 0 1 72 8 Z" fill="'+c+'" stroke="'+c+'" stroke-width="5" stroke-linejoin="round"/>'; } },
+    diamond:  { name:"kosočtverec", svg:function(c){ return '<path d="M50 5 L89 50 L50 95 L11 50 Z" fill="'+c+'" stroke="'+c+'" stroke-width="6" stroke-linejoin="round"/>'; } },
+
+    apple: { name:"jablko", svg:function(){
+      return '<path class="line" d="M50 30 C50 20 54 13 61 9" fill="none" stroke="#8a5a33" stroke-width="6" stroke-linecap="round"/>'
+           + '<path d="M53 23 C58 8 74 5 83 9 C81 22 68 29 54 27 Z" fill="#43aa6b"/>'
+           + '<path d="M50 33 C42 22 22 20 15 38 C8 57 20 87 34 91 C42 93 46 89 50 89 C54 89 58 93 66 91 C80 87 92 57 85 38 C78 20 58 22 50 33 Z" fill="#e05252"/>';
+    }},
+    car: { name:"auto", svg:function(){
+      return '<path d="M11 64 L15 45 C16 39 21 36 28 35 L38 22 C40 18 44 15 50 15 L61 15 C67 15 71 18 75 26 L80 35 C88 37 92 41 92 49 L92 64 C92 68 89 70 84 70 L17 70 C13 70 11 68 11 64 Z" fill="#3d7bd9"/>'
+           + '<path d="M40 34 L47 22 L55 22 L55 34 Z" fill="#cfe6f7"/>'
+           + '<path d="M59 22 L63 22 C67 22 70 26 73 34 L59 34 Z" fill="#cfe6f7"/>'
+           + '<circle cx="30" cy="70" r="12" fill="#333a40"/><circle cx="30" cy="70" r="5" fill="#cfd6db"/>'
+           + '<circle cx="72" cy="70" r="12" fill="#333a40"/><circle cx="72" cy="70" r="5" fill="#cfd6db"/>';
+    }},
+    fish: { name:"ryba", svg:function(){
+      return '<path d="M7 50 C23 27 48 17 68 28 L93 13 C89 32 89 68 93 87 L68 72 C48 83 23 73 7 50 Z" fill="#ef7d31"/>'
+           + '<path d="M42 34 C50 42 50 58 42 66 C36 56 36 44 42 34 Z" fill="#d96a22"/>'
+           + '<circle cx="25" cy="44" r="5" fill="#ffffff"/><circle cx="25" cy="44" r="2.6" fill="#333a40"/>';
+    }},
+    butterfly: { name:"motýl", svg:function(){
+      return '<path class="line" d="M47 26 C42 16 36 11 30 9" fill="none" stroke="#5b4a68" stroke-width="4" stroke-linecap="round"/>'
+           + '<path class="line" d="M53 26 C58 16 64 11 70 9" fill="none" stroke="#5b4a68" stroke-width="4" stroke-linecap="round"/>'
+           + '<ellipse cx="28" cy="38" rx="23" ry="16" transform="rotate(-28 28 38)" fill="#e86aa8"/>'
+           + '<ellipse cx="72" cy="38" rx="23" ry="16" transform="rotate(28 72 38)" fill="#e86aa8"/>'
+           + '<ellipse cx="31" cy="68" rx="18" ry="14" transform="rotate(28 31 68)" fill="#8b5fc7"/>'
+           + '<ellipse cx="69" cy="68" rx="18" ry="14" transform="rotate(-28 69 68)" fill="#8b5fc7"/>'
+           + '<ellipse cx="50" cy="54" rx="7" ry="27" fill="#5b4a68"/>';
+    }},
+    house: { name:"dům", svg:function(){
+      return '<path d="M50 6 L94 45 L79 45 L79 92 L21 92 L21 45 L6 45 Z" fill="#d96a4a"/>'
+           + '<rect x="29" y="45" width="42" height="47" fill="#f2c14e"/>'
+           + '<rect x="43" y="64" width="15" height="28" rx="3" fill="#8a5a33"/>'
+           + '<rect x="60" y="52" width="13" height="13" rx="2" fill="#cfe6f7"/>';
+    }},
+    tree: { name:"strom", svg:function(){
+      return '<rect x="44" y="60" width="13" height="32" rx="3" fill="#8a5a33"/>'
+           + '<circle cx="50" cy="33" r="25" fill="#43aa6b"/>'
+           + '<circle cx="29" cy="51" r="18" fill="#43aa6b"/>'
+           + '<circle cx="71" cy="51" r="18" fill="#43aa6b"/>'
+           + '<circle cx="40" cy="30" r="4" fill="#e05252"/><circle cx="61" cy="42" r="4" fill="#e05252"/><circle cx="50" cy="52" r="4" fill="#e05252"/>';
+    }}
+  };
+
+  /* ================= kola ================= */
+  var ROUNDS = [
+    { title:"První tvary", hint:"Přetáhni tvar do správné dírky.", items:[
+      {shape:"circle",   color:"#e05252"},
+      {shape:"square",   color:"#3d7bd9"},
+      {shape:"triangle", color:"#eda900"}
+    ]},
+    { title:"Nové tvary", hint:"Přetáhni tvar do správné dírky.", items:[
+      {shape:"star",  color:"#eda900"},
+      {shape:"heart", color:"#e05252"},
+      {shape:"rect",  color:"#43aa6b"},
+      {shape:"oval",  color:"#8b5fc7"},
+      {shape:"cross", color:"#1fa8a0"}
+    ]},
+    { title:"Podobné tvary", hint:"Pozor, některé tvary jsou si podobné.", items:[
+      {shape:"circle",  color:"#e05252"},
+      {shape:"oval",    color:"#8b5fc7"},
+      {shape:"square",  color:"#3d7bd9"},
+      {shape:"rect",    color:"#43aa6b"},
+      {shape:"triangle",color:"#eda900"},
+      {shape:"hexagon", color:"#ef7d31"},
+      {shape:"moon",    color:"#5b6ee1"},
+      {shape:"diamond", color:"#e86aa8"}
+    ]},
+    { title:"Malý, střední, velký", hint:"Přetáhni tvar do dírky stejně velké.", items:[
+      {id:"circle-s", shape:"circle", color:"#e05252", scale:0.52, name:"malý kruh"},
+      {id:"circle-m", shape:"circle", color:"#e05252", scale:0.76, name:"střední kruh"},
+      {id:"circle-l", shape:"circle", color:"#e05252", scale:1.00, name:"velký kruh"},
+      {id:"square-s", shape:"square", color:"#3d7bd9", scale:0.52, name:"malý čtverec"},
+      {id:"square-m", shape:"square", color:"#3d7bd9", scale:0.76, name:"střední čtverec"},
+      {id:"square-l", shape:"square", color:"#3d7bd9", scale:1.00, name:"velký čtverec"}
+    ]},
+    { title:"Obrázky", hint:"Přetáhni obrázek do správné dírky.", items:[
+      {shape:"apple"}, {shape:"car"}, {shape:"fish"},
+      {shape:"butterfly"}, {shape:"house"}, {shape:"tree"}
+    ]}
+  ];
+
+  /* ================= stav ================= */
+  var roundIdx = 0;
+  var items = [];        // položky aktuálního kola (s id a názvem)
+  var holeOrder = [];    // id v pořadí dírek
+  var trayOrder = [];    // id v pořadí tvarů dole
+  var placed = {};       // id -> true
+  var selectedId = null;
+  var busy = false;      // běží animace zapadnutí / návratu
+  var drag = null;       // aktivní přetahování
+  var finishedRounds = {};
+
+  var boardEl = document.getElementById("board");
+  var trayEl  = document.getElementById("tray");
+  var mainEl  = document.getElementById("main");
+  var feedbackEl = document.getElementById("feedback");
+  var dotsEl = document.getElementById("dots");
+  var titleEl = document.getElementById("roundTitle");
+  var overlayEl = document.getElementById("overlay");
+  var nextBtn = document.getElementById("nextBtn");
+  var againBtn = document.getElementById("againBtn");
+
+  function itemById(id){
+    for (var i=0;i<items.length;i++) if (items[i].id===id) return items[i];
+    return null;
+  }
+  function shuffle(arr){
+    var a = arr.slice();
+    for (var i=a.length-1;i>0;i--){
+      var j = Math.floor(Math.random()*(i+1));
+      var t=a[i]; a[i]=a[j]; a[j]=t;
+    }
+    return a;
+  }
+  function shapeSVG(item){
+    return '<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">'
+         + SHAPES[item.shape].svg(item.color || "#888") + '</svg>';
+  }
+  function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  function setFeedback(text, kind){
+    feedbackEl.textContent = text;
+    feedbackEl.className = kind || "";
+    feedbackEl.id = "feedback";
+  }
+
+  /* ================= rozložení ================= */
+  function colsFor(count){
+    var landscape = window.innerWidth > window.innerHeight;
+    if (landscape) return count;
+    if (count <= 3) return 3;
+    if (count === 5) return 3;
+    if (count === 6) return 3;
+    return 4;
+  }
+  function layout(){
+    var count = items.length;
+    var cols = colsFor(count);
+    var rows = Math.ceil(count/cols);
+    var gap = 10;
+    var headerH = document.querySelector("header").offsetHeight;
+    var fbH = document.querySelector(".feedback-wrap").offsetHeight;
+    var availH = window.innerHeight - headerH - fbH - 96; // okraje + panely + mezera
+    var labelH = window.innerHeight <= 520 ? 22 : 26;
+    var cellByH = (availH - rows*labelH - (rows*2-1)*gap) / (rows*2);
+    var cellByW = (Math.min(window.innerWidth, 1240) - 72) / cols - gap;
+    var maxCell = count<=3 ? 210 : (count<=5 ? 180 : 165);
+    var cell = Math.max(54, Math.min(cellByH, cellByW, maxCell));
+    mainEl.style.setProperty("--cell", cell + "px");
+    return cols;
+  }
+
+  /* ================= vykreslení ================= */
+  function renderDots(){
+    var html = "";
+    for (var i=0;i<ROUNDS.length;i++){
+      html += '<button type="button" class="dot' + (finishedRounds[i] ? " done" : "") + '" data-round="' + i + '"'
+            + (i===roundIdx ? ' aria-current="true"' : '')
+            + ' aria-label="Kolo ' + (i+1) + ': ' + ROUNDS[i].title + '"><span>' + (i+1) + '</span></button>';
+    }
+    dotsEl.innerHTML = html;
+  }
+
+  function render(){
+    layout();
+    titleEl.innerHTML = "Kolo " + (roundIdx+1) + ' <span class="name">· ' + ROUNDS[roundIdx].title + "</span>";
+    renderDots();
+
+    var bh = "";
+    holeOrder.forEach(function(id){
+      var it = itemById(id);
+      var isPlaced = !!placed[id];
+      var pct = Math.round(92 * (it.scale || 1));
+      bh += '<div class="hole-cell">'
+          +   '<button type="button" class="hole' + (isPlaced ? " filled" : "") + '" data-hole="' + id + '"'
+          +     ' aria-label="Dírka: ' + it.name + '"' + (isPlaced ? ' tabindex="-1"' : "") + '>'
+          +     '<span class="shape" style="width:' + pct + '%">' + shapeSVG(it) + '</span>'
+          +   '</button>'
+          +   '<div class="hole-label">' + (isPlaced ? cap(it.name) : "") + '</div>'
+          + '</div>';
+    });
+    boardEl.innerHTML = bh;
+
+    var th = "";
+    trayOrder.forEach(function(id){
+      var it = itemById(id);
+      var pct = Math.round(92 * (it.scale || 1));
+      th += '<div class="slot">';
+      if (!placed[id]){
+        th += '<button type="button" class="piece' + (selectedId===id ? " selected" : "") + '"'
+            +   ' data-piece="' + id + '" aria-label="Tvar: ' + it.name + '">'
+            +   '<span class="shape" style="width:' + pct + '%">' + shapeSVG(it) + '</span>'
+            + '</button>';
+      }
+      th += '</div>';
+    });
+    trayEl.innerHTML = th;
+  }
+
+  function startRound(idx){
+    roundIdx = idx;
+    var def = ROUNDS[idx];
+    items = def.items.map(function(d, i){
+      return {
+        id: d.id || (d.shape + "-" + i),
+        shape: d.shape,
+        color: d.color,
+        scale: d.scale || 1,
+        name: d.name || SHAPES[d.shape].name
+      };
+    });
+    var ids = items.map(function(it){ return it.id; });
+    holeOrder = shuffle(ids);
+    trayOrder = shuffle(ids);
+    var tries = 0;
+    while (trayOrder.join() === holeOrder.join() && tries++ < 12) trayOrder = shuffle(ids);
+    placed = {};
+    selectedId = null;
+    busy = false;
+    drag = null;
+    overlayEl.hidden = true;
+    setFeedback(def.hint, "");
+    render();
+  }
+
+  /* ================= umístění ================= */
+  function holeEl(id){ return boardEl.querySelector('[data-hole="' + id + '"]'); }
+  function pieceEl(id){ return trayEl.querySelector('[data-piece="' + id + '"]'); }
+
+  function animatePieceTo(el, targetRect, done){
+    var r = el.getBoundingClientRect();
+    el.style.position = "fixed";
+    el.style.left = r.left + "px";
+    el.style.top = r.top + "px";
+    el.style.width = r.width + "px";
+    el.style.height = r.height + "px";
+    el.style.margin = "0";
+    el.classList.add("dragging");
+    // vynutit reflow, aby přechod proběhl
+    void el.offsetWidth;
+    el.style.transition = "left .32s ease, top .32s ease, transform .32s ease";
+    el.style.left = (targetRect.left + targetRect.width/2 - r.width/2) + "px";
+    el.style.top  = (targetRect.top + targetRect.height/2 - r.height/2) + "px";
+    el.style.transform = "scale(1)";
+    setTimeout(function(){
+      el.style.transition = "";
+      el.style.transform = "";
+      done();
+    }, 340);
+  }
+
+  function resetPieceStyle(el){
+    el.classList.remove("dragging");
+    el.style.position = "";
+    el.style.left = ""; el.style.top = "";
+    el.style.width = ""; el.style.height = "";
+    el.style.margin = ""; el.style.transition = ""; el.style.transform = "";
+  }
+
+  function placeCorrect(id, el){
+    busy = true;
+    var hole = holeEl(id);
+    animatePieceTo(el, hole.getBoundingClientRect(), function(){
+      placed[id] = true;
+      if (selectedId === id) selectedId = null;
+      busy = false;
+      render();
+      var it = itemById(id);
+      if (Object.keys(placed).length === items.length){
+        finishedRounds[roundIdx] = true;
+        renderDots();
+        setFeedback("✓ Hotovo! Všechny tvary jsou na místě.", "ok");
+        setTimeout(showDone, 650);
+      } else {
+        setFeedback("✓ Správně! To je " + it.name + ".", "ok");
+      }
+    });
+  }
+
+  function returnPiece(id, el){
+    busy = true;
+    var slot = el.parentElement.getBoundingClientRect();
+    animatePieceTo(el, slot, function(){
+      resetPieceStyle(el);
+      busy = false;
+      render();
+    });
+  }
+
+  function wrongFeedback(){
+    setFeedback("✗ Sem to nepůjde. Zkus jinou dírku.", "no");
+  }
+
+  /* ťuknutí: vybrat tvar / položit do dírky */
+  function tapPiece(id){
+    if (busy || placed[id]) return;
+    if (selectedId === id){
+      selectedId = null;
+      setFeedback(ROUNDS[roundIdx].hint, "");
+    } else {
+      selectedId = id;
+      setFeedback("To je " + itemById(id).name + ". Kam patří?", "");
+    }
+    render();
+  }
+
+  function tapHole(holeId){
+    if (busy || placed[holeId]) return;
+    if (!selectedId){
+      setFeedback("Nejdřív vyber tvar dole.", "");
+      return;
+    }
+    if (selectedId === holeId){
+      placeCorrect(holeId, pieceEl(holeId));
+    } else {
+      wrongFeedback();
+    }
+  }
+
+  /* ================= přetahování ================= */
+  function nearestHole(x, y){
+    var cell = parseFloat(getComputedStyle(mainEl).getPropertyValue("--cell")) || 120;
+    var radius = Math.max(84, cell * 0.9);
+    var best = null, bestDist = Infinity;
+    holeOrder.forEach(function(id){
+      if (placed[id]) return;
+      var r = holeEl(id).getBoundingClientRect();
+      var dx = x - (r.left + r.width/2);
+      var dy = y - (r.top + r.height/2);
+      var d = Math.sqrt(dx*dx + dy*dy);
+      if (d < bestDist){ bestDist = d; best = id; }
+    });
+    return bestDist <= radius ? best : null;
+  }
+
+  function markTarget(id){
+    boardEl.querySelectorAll(".hole.target").forEach(function(h){ h.classList.remove("target"); });
+    if (id) holeEl(id).classList.add("target");
+  }
+
+  trayEl.addEventListener("pointerdown", function(e){
+    var el = e.target.closest(".piece");
+    if (!el || busy || drag) return;
+    var id = el.getAttribute("data-piece");
+    if (placed[id]) return;
+    e.preventDefault();
+    var r = el.getBoundingClientRect();
+    drag = {
+      id: id, el: el, pointerId: e.pointerId,
+      startX: e.clientX, startY: e.clientY,
+      offsetX: e.clientX - r.left, offsetY: e.clientY - r.top,
+      width: r.width, height: r.height,
+      moved: false
+    };
+    try { el.setPointerCapture(e.pointerId); } catch(err){}
+  });
+
+  trayEl.addEventListener("pointermove", function(e){
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag.moved){
+      var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+      if (dx*dx + dy*dy < 64) return; // práh 8 px – jinak je to ťuknutí
+      drag.moved = true;
+      selectedId = drag.id;
+      var el = drag.el;
+      el.classList.add("dragging");
+      el.classList.remove("selected");
+      el.style.position = "fixed";
+      el.style.width = drag.width + "px";
+      el.style.height = drag.height + "px";
+      el.style.margin = "0";
+      el.style.transform = "scale(1.06)";
+    }
+    drag.el.style.left = (e.clientX - drag.offsetX) + "px";
+    drag.el.style.top  = (e.clientY - drag.offsetY) + "px";
+    markTarget(nearestHole(e.clientX, e.clientY));
+  });
+
+  function endDrag(e, cancelled){
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    var d = drag;
+    drag = null;
+    markTarget(null);
+    if (!d.moved){
+      if (!cancelled) tapPiece(d.id);
+      return;
+    }
+    if (cancelled){
+      returnPiece(d.id, d.el);
+      return;
+    }
+    var target = nearestHole(e.clientX, e.clientY);
+    if (target === d.id){
+      placeCorrect(d.id, d.el);
+    } else if (target){
+      wrongFeedback();
+      returnPiece(d.id, d.el);
+    } else {
+      returnPiece(d.id, d.el);
+    }
+  }
+  trayEl.addEventListener("pointerup", function(e){ endDrag(e, false); });
+  trayEl.addEventListener("pointercancel", function(e){ endDrag(e, true); });
+
+  /* klávesnice: Enter/mezerník na tvaru (click bez detailu) */
+  trayEl.addEventListener("click", function(e){
+    if (e.detail !== 0) return;
+    var el = e.target.closest(".piece");
+    if (el) tapPiece(el.getAttribute("data-piece"));
+  });
+  boardEl.addEventListener("click", function(e){
+    var el = e.target.closest(".hole");
+    if (el) tapHole(el.getAttribute("data-hole"));
+  });
+
+  /* ================= ovládání kol ================= */
+  dotsEl.addEventListener("click", function(e){
+    var el = e.target.closest(".dot");
+    if (!el || busy) return;
+    startRound(parseInt(el.getAttribute("data-round"), 10));
+  });
+  document.getElementById("restartBtn").addEventListener("click", function(){
+    if (!busy) startRound(roundIdx);
+  });
+
+  function showDone(){
+    var last = roundIdx === ROUNDS.length - 1;
+    document.getElementById("doneText").textContent =
+      last ? "Všechna kola jsou hotová. Všechny tvary jsou na místě."
+           : "Všechny tvary jsou ve správných dírkách.";
+    nextBtn.textContent = last ? "Hrát od začátku" : "Další kolo";
+    againBtn.textContent = "Hrát znovu";
+    overlayEl.hidden = false;
+    nextBtn.focus();
+  }
+  nextBtn.addEventListener("click", function(){
+    startRound(roundIdx === ROUNDS.length - 1 ? 0 : roundIdx + 1);
+  });
+  againBtn.addEventListener("click", function(){ startRound(roundIdx); });
+
+  /* otočení / změna velikosti: překreslit, stav zachovat */
+  var resizeTimer = null;
+  window.addEventListener("resize", function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function(){
+      if (drag || busy) return;
+      render();
+    }, 120);
+  });
+  document.addEventListener("gesturestart", function(e){ e.preventDefault(); });
+  document.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+
+  startRound(0);
+})();
+</script>
+</body>
+</html>
