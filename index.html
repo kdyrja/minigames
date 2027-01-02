@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Moje Hry">
+    <title>Moje Hry</title>
+	<link rel="apple-touch-icon" href="icon.png">
+	<link rel="icon" type="image/png" href="icon.png">
+	<link rel="manifest" href="manifest.json">
+	<meta name="theme-color" content="#38bdf8">
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            min-height: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: linear-gradient(160deg, #38bdf8 0%, #22c55e 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 28px;
+            padding: 20px;
+        }
+        h1 {
+            margin: 0;
+            color: #ffffff;
+            font-size: clamp(32px, 6vw, 56px);
+            text-shadow: 0 5px 16px rgba(0, 0, 0, 0.28);
+            text-align: center;
+        }
+        .games {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 24px;
+            width: 100%;
+            max-width: 1120px;
+        }
+        .card {
+            flex: 1 1 240px;
+            max-width: 340px;
+            background: rgba(255, 255, 255, 0.96);
+            border: 6px solid #ffffff;
+            border-radius: 32px;
+            padding: 32px 24px;
+            text-decoration: none;
+            color: #0f172a;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
+            transition: transform 0.12s ease;
+        }
+        .card:active { transform: scale(0.95); }
+        .icon { font-size: 76px; line-height: 1; }
+        .title { font-size: 28px; font-weight: 900; text-align: center; }
+        .btn {
+            margin-top: 4px;
+            padding: 12px 34px;
+            border-radius: 999px;
+            font-size: 20px;
+            font-weight: 900;
+            color: #ffffff;
+        }
+        .farm .btn { background: linear-gradient(180deg, #4ade80, #16a34a); }
+        .train .btn { background: linear-gradient(180deg, #38bdf8, #0284c7); }
+        .adventure .btn { background: linear-gradient(180deg, #a78bfa, #7c3aed); }
+        .color .btn { background: linear-gradient(180deg, #fb923c, #ea580c); }
+	.shapes .btn { background: linear-gradient(180deg, #f472b6, #db2777); }
+	.memory .btn { background: linear-gradient(180deg, #2dd4bf, #0f766e); }
+
+	.contact {
+            margin-top: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            color: rgba(255, 255, 255, 0.85);
+            text-align: center;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+	.card.locked {
+            opacity: 0.55;
+            filter: grayscale(0.7);
+            position: relative;
+        }
+        .card.locked::after {
+            content: "🔒";
+            position: absolute;
+            top: 12px;
+            right: 14px;
+            font-size: 28px;
+        }
+        .card.locked .btn {
+            background: #94a3b8 !important;
+        }
+        #parent-btn {
+            position: fixed;
+            top: max(12px, env(safe-area-inset-top));
+            right: max(12px, env(safe-area-inset-right));
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(255, 255, 255, 0.35);
+            color: #fff;
+            font-size: 22px;
+            cursor: pointer;
+            z-index: 50;
+            backdrop-filter: blur(4px);
+        }
+        #timer-badge {
+            position: fixed;
+            top: max(16px, env(safe-area-inset-top));
+            left: max(14px, env(safe-area-inset-left));
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.55);
+            color: #fff;
+            font-size: 15px;
+            font-weight: 800;
+            z-index: 50;
+            display: none;
+        }
+        #parent-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.65);
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        #parent-modal.open { display: flex; }
+        .p-box {
+            background: #fff;
+            color: #0f172a;
+            border-radius: 26px;
+            padding: 24px;
+            width: 100%;
+            max-width: 420px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.3);
+        }
+        .p-box h2 { margin: 0 0 14px; font-size: 24px; }
+        .p-section { margin-top: 16px; }
+        .p-section h3 { margin: 0 0 8px; font-size: 16px; color: #334155; }
+        .p-timer-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+        .p-timer-btns button {
+            border: none;
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 15px;
+            font-weight: 800;
+            background: #e0f2fe;
+            color: #0369a1;
+            cursor: pointer;
+        }
+        .p-timer-btns button.stop { background: #fee2e2; color: #b91c1c; }
+        .p-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 4px;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 16px;
+            font-weight: 700;
+        }
+        .p-row input { width: 22px; height: 22px; }
+        .p-close {
+            margin-top: 18px;
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 14px;
+            background: #16a34a;
+            color: #fff;
+            font-size: 17px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        #p-gate { display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; }
+        #p-gate input {
+            width: 110px;
+            padding: 10px;
+            font-size: 22px;
+            font-weight: 800;
+            text-align: center;
+            border: 2px solid #cbd5e1;
+            border-radius: 14px;
+        }
+        #p-gate button {
+            border: none;
+            border-radius: 14px;
+            padding: 10px 24px;
+            background: #0284c7;
+            color: #fff;
+            font-size: 16px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        #p-gate-err { color: #dc2626; font-size: 14px; font-weight: 700; min-height: 18px; }
+    </style>
+</head>
+<body>
+    <h1>Vyber si hru</h1>
+    <div class="games">
+        <a class="card farm" href="farma.html">
+            <div class="icon">🚜</div>
+            <div class="title">Moje 3D Farma</div>
+            <div class="btn">HRÁT</div>
+        </a>
+        <a class="card train" href="vlak.html">
+            <div class="icon">🚂</div>
+            <div class="title">Můj 3D Vlak</div>
+            <div class="btn">HRÁT</div>
+        </a>
+        <a class="card adventure" href="vlak_dobrodruzstvi.html">
+            <div class="icon">🚆</div>
+            <div class="title">Vlakové dobrodružství</div>
+            <div class="btn">HRÁT</div>
+        </a>
+        <a class="card color" href="omalovanky.html">
+            <div class="icon">🎨</div>
+            <div class="title">Omalovánky</div>
+            <div class="btn">HRÁT</div>
+        </a>
+	<a class="card shapes" href="tvary.html">
+            <div class="icon">🧩</div>
+            <div class="title">Tvary a dírky</div>
+            <div class="btn">HRÁT</div>
+        </a>
+	<a class="card memory" href="pexeso.html">
+            <div class="icon">🃏</div>
+            <div class="title">Pexeso</div>
+            <div class="btn">HRÁT</div>
+        </a>
+    </div>
+	<footer class="contact">
+        Pro rodiče – v případě problémů nebo nápadů: kdyr@seznam.cz
+    </footer>
+<script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function() {
+            navigator.serviceWorker.register('./sw.js');
+        });
+    }
+</script>
+<div id="timer-badge"></div>
+    <button id="parent-btn" type="button" aria-label="Rodičovské nastavení">⚙️</button>
+
+    <div id="parent-modal" role="dialog" aria-modal="true">
+        <div class="p-box">
+            <h2>Pro rodiče</h2>
+            <div id="p-gate">
+                <div id="p-gate-q" style="font-size:18px;font-weight:800;"></div>
+                <input type="number" inputmode="numeric" id="p-gate-a" placeholder="?" />
+                <button type="button" id="p-gate-ok">Otevřít nastavení</button>
+                <div id="p-gate-err"></div>
+            </div>
+            <div id="p-panel" style="display:none;">
+                <div class="p-section">
+                    <h3>⏱️ Časovač hraní</h3>
+                    <div class="p-timer-btns">
+                        <button type="button" data-min="10">10 min</button>
+                        <button type="button" data-min="15">15 min</button>
+                        <button type="button" data-min="20">20 min</button>
+                        <button type="button" data-min="30">30 min</button>
+                        <button type="button" data-min="45">45 min</button>
+                        <button type="button" data-min="60">60 min</button>
+                        <button type="button" class="stop" id="p-timer-stop">Vypnout</button>
+                    </div>
+                </div>
+                <div class="p-section">
+                    <h3>🔒 Povolené hry (odškrtnutá = zamčená)</h3>
+                    <div id="p-games-list"></div>
+                </div>
+                <button type="button" class="p-close" id="p-close">Hotovo</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="parent.js"></script>
+    <script>
+        (function() {
+            var cards = Array.prototype.slice.call(document.querySelectorAll('.games .card'));
+            var modal = document.getElementById('parent-modal');
+            var gate = document.getElementById('p-gate');
+            var panel = document.getElementById('p-panel');
+            var gateQ = document.getElementById('p-gate-q');
+            var gateA = document.getElementById('p-gate-a');
+            var gateErr = document.getElementById('p-gate-err');
+            var gamesList = document.getElementById('p-games-list');
+            var timerBadge = document.getElementById('timer-badge');
+            var challenge = null;
+
+            function applyLocks() {
+                cards.forEach(function(card) {
+                    var href = card.getAttribute('href');
+                    var locked = ParentControls.isGameLocked(href);
+                    card.classList.toggle('locked', locked);
+                });
+            }
+
+            cards.forEach(function(card) {
+                card.addEventListener('click', function(e) {
+                    if (ParentControls.isGameLocked(card.getAttribute('href'))) {
+                        e.preventDefault();
+                    }
+                });
+            });
+
+            function buildGamesList() {
+                gamesList.innerHTML = '';
+                cards.forEach(function(card) {
+                    var href = card.getAttribute('href');
+                    var title = card.querySelector('.title').textContent;
+                    var row = document.createElement('label');
+                    row.className = 'p-row';
+                    var span = document.createElement('span');
+                    span.textContent = title;
+                    var cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.checked = !ParentControls.isGameLocked(href);
+                    cb.addEventListener('change', function() {
+                        ParentControls.setGameLocked(href, !cb.checked);
+                        applyLocks();
+                    });
+                    row.appendChild(span);
+                    row.appendChild(cb);
+                    gamesList.appendChild(row);
+                });
+            }
+
+            function updateTimerBadge() {
+                var rem = ParentControls.getRemainingMs();
+                if (rem === null || rem <= 0) {
+                    timerBadge.style.display = 'none';
+                    return;
+                }
+                var sec = Math.ceil(rem / 1000);
+                var m = Math.floor(sec / 60);
+                var s = sec % 60;
+                timerBadge.textContent = '⏱️ ' + m + ':' + (s < 10 ? '0' : '') + s;
+                timerBadge.style.display = 'block';
+            }
+
+            document.getElementById('parent-btn').addEventListener('click', function() {
+                challenge = ParentControls.makeMathChallenge();
+                gateQ.textContent = 'Pro vstup spočítej: ' + challenge.text;
+                gateA.value = '';
+                gateErr.textContent = '';
+                gate.style.display = 'flex';
+                panel.style.display = 'none';
+                modal.classList.add('open');
+                gateA.focus();
+            });
+
+            document.getElementById('p-gate-ok').addEventListener('click', function() {
+                if (parseInt(gateA.value, 10) === challenge.answer) {
+                    gate.style.display = 'none';
+                    panel.style.display = 'block';
+                    buildGamesList();
+                } else {
+                    gateErr.textContent = 'Špatně, zkus to znovu.';
+                }
+            });
+
+            document.querySelectorAll('.p-timer-btns button[data-min]').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    ParentControls.startTimer(parseInt(btn.getAttribute('data-min'), 10));
+                    updateTimerBadge();
+                });
+            });
+
+            document.getElementById('p-timer-stop').addEventListener('click', function() {
+                ParentControls.stopTimer();
+                updateTimerBadge();
+            });
+
+            document.getElementById('p-close').addEventListener('click', function() {
+                modal.classList.remove('open');
+            });
+
+            modal.addEventListener('click', function(e) {
+                if (e.target === modal) modal.classList.remove('open');
+            });
+
+            applyLocks();
+            updateTimerBadge();
+            setInterval(updateTimerBadge, 1000);
+        })();
+    </script>
+</body>
+</html>
