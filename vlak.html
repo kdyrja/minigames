@@ -5169,6 +5169,74 @@ three/build/three.module.js:
             .pedal-gas { width: 100px; height: 116px; font-size: 36px; }
             .pedal-brake { width: 72px; height: 82px; font-size: 26px; }
         }
+#boarding-overlay {
+            position: fixed;
+            left: 50%;
+            top: 22%;
+            transform: translateX(-50%);
+            z-index: 40;
+            pointer-events: none;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            border: 4px solid #3b82f6;
+            border-radius: 26px;
+            padding: 16px 26px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+        }
+        #boarding-title {
+            font-size: 24px;
+            font-weight: 900;
+            color: #1e3a8a;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        #boarding-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 20px;
+        }
+        .b-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            animation: b-pop 0.28s ease-out;
+        }
+        .b-num {
+            font-size: 68px;
+            font-weight: 900;
+            line-height: 1;
+            color: #ef4444;
+        }
+        .b-icons {
+            font-size: 40px;
+            line-height: 1.15;
+            max-width: 240px;
+            text-align: center;
+        }
+        .b-plus {
+            font-size: 60px;
+            font-weight: 900;
+            color: #2563eb;
+            margin-top: 2px;
+            animation: b-pop 0.25s ease-out;
+        }
+        @keyframes b-pop {
+            0% { transform: scale(0.4); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @media (max-width: 720px) {
+            #boarding-overlay { top: 24%; padding: 12px 16px; max-width: 94vw; }
+            #boarding-title { font-size: 18px; }
+            .b-num { font-size: 48px; }
+            .b-icons { font-size: 30px; max-width: 140px; }
+            .b-plus { font-size: 44px; }
+        }
+
     </style>
 </head>
 <body>
@@ -5212,6 +5280,10 @@ three/build/three.module.js:
     </div>
 
     <div id="status-pill"><span id="status-icon">🚉</span><span id="status-text">Nástup!</span></div>
+	<div id="boarding-overlay">
+        <div id="boarding-title"></div>
+        <div id="boarding-row"></div>
+    </div>
     <div id="horn-wave"></div>
 
     <div id="cab-overlay" class="theme-electric" aria-hidden="true">
@@ -5419,7 +5491,7 @@ three/build/three.module.js:
                         if (speechSynthesis.speaking || speechSynthesis.pending) {
                             if (!priority) return;
                             speechSynthesis.cancel();
-                        } else if (!priority && now - this.lastAt < 5000) {
+                        } else if (!priority && now - this.lastAt < 9000) {
                             return;
                         }
                         var u = new SpeechSynthesisUtterance(text);
@@ -5431,6 +5503,109 @@ three/build/three.module.js:
                 stop: function() { try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
             };
             function starsWord(n) { return n === 1 ? 'hvězdičku' : (n >= 2 && n <= 4 ? 'hvězdičky' : 'hvězdiček'); }
+
+var ANIMAL_GROUPS = [
+                { emoji: '🐶', forms: ['jeden pejsek',    'dva pejsci',    'tři pejsci',    'čtyři pejsci',    'pět pejsků'] },
+                { emoji: '🐰', forms: ['jeden králíček',  'dva králíčci',  'tři králíčci',  'čtyři králíčci',  'pět králíčků'] },
+                { emoji: '🐴', forms: ['jeden koník',     'dva koníci',    'tři koníci',    'čtyři koníci',    'pět koníků'] },
+                { emoji: '🐱', forms: ['jedna kočička',   'dvě kočičky',   'tři kočičky',   'čtyři kočičky',   'pět kočiček'] },
+                { emoji: '🐮', forms: ['jedna kravička',  'dvě kravičky',  'tři kravičky',  'čtyři kravičky',  'pět kraviček'] },
+                { emoji: '🐑', forms: ['jedna ovečka',    'dvě ovečky',    'tři ovečky',    'čtyři ovečky',    'pět oveček'] },
+                { emoji: '🐔', forms: ['jedna slepička',  'dvě slepičky',  'tři slepičky',  'čtyři slepičky',  'pět slepiček'] },
+                { emoji: '🦆', forms: ['jedna kachnička', 'dvě kachničky', 'tři kachničky', 'čtyři kachničky', 'pět kachniček'] },
+                { emoji: '🐐', forms: ['jedna kozička',   'dvě kozičky',   'tři kozičky',   'čtyři kozičky',   'pět koziček'] },
+                { emoji: '🐷', forms: ['jedno prasátko',  'dvě prasátka',  'tři prasátka',  'čtyři prasátka',  'pět prasátek'] },
+                { emoji: '🐥', forms: ['jedno kuřátko',   'dvě kuřátka',   'tři kuřátka',   'čtyři kuřátka',   'pět kuřátek'] }
+            ];
+            var lastAnimalIdx = -1;
+            var boardingTimer = null;
+            var boardingOverlayEl = document.getElementById('boarding-overlay');
+            var boardingTitleEl = document.getElementById('boarding-title');
+            var boardingRowEl = document.getElementById('boarding-row');
+
+            function hideBoardingOverlay() {
+                if (boardingTimer) { clearTimeout(boardingTimer); boardingTimer = null; }
+                if (boardingOverlayEl) boardingOverlayEl.style.display = 'none';
+            }
+            function pickAnimalIdx(excludeIdx) {
+                var i = Math.floor(Math.random() * ANIMAL_GROUPS.length);
+                if (i === excludeIdx) i = (i + 1) % ANIMAL_GROUPS.length;
+                return i;
+            }
+            function verbFor(count, isBoarding) {
+                if (count >= 2 && count <= 4) return isBoarding ? 'nastupují' : 'vystupují';
+                return isBoarding ? 'nastupuje' : 'vystupuje';
+            }
+            function speakStep(text, onDone) {
+                var finished = false;
+                function done() {
+                    if (finished) return;
+                    finished = true;
+                    if (onDone) onDone();
+                }
+                if (Voice.enabled && Voice.unlocked && window.speechSynthesis) {
+                    if (!Voice.voice) Voice.pickVoice();
+                    if (Voice.voice) {
+                        try {
+                            speechSynthesis.cancel();
+                            var u = new SpeechSynthesisUtterance(text);
+                            u.voice = Voice.voice; u.lang = 'cs-CZ'; u.rate = 0.92; u.pitch = 1.1;
+                            u.onend = done;
+                            u.onerror = done;
+                            Voice.lastAt = performance.now();
+                            speechSynthesis.speak(u);
+                            setTimeout(done, Math.max(1900, text.length * 115));
+                            return;
+                        } catch (e) {}
+                    }
+                }
+                setTimeout(done, 1900);
+            }
+            function renderAnimalGroup(count, emoji) {
+                var g = document.createElement('div');
+                g.className = 'b-group';
+                var icons = '';
+                for (var i = 0; i < count; i++) icons += emoji + (i < count - 1 ? ' ' : '');
+                g.innerHTML = '<div class="b-num">' + count + '</div><div class="b-icons">' + icons + '</div>';
+                return g;
+            }
+            function playBoardingSequence(stationName) {
+                hideBoardingOverlay();
+                var isBoarding = Math.random() < 0.5;
+                var a1 = pickAnimalIdx(lastAnimalIdx);
+                lastAnimalIdx = a1;
+                var a2 = pickAnimalIdx(a1);
+                var c1 = 1 + Math.floor(Math.random() * 5);
+                var c2 = 1 + Math.floor(Math.random() * 5);
+                var g1 = ANIMAL_GROUPS[a1];
+                var g2 = ANIMAL_GROUPS[a2];
+
+                boardingTitleEl.textContent = (isBoarding ? '🚉 Nastupují (' : '🚉 Vystupují (') + stationName + ')';
+                boardingRowEl.innerHTML = '';
+                boardingOverlayEl.style.display = 'flex';
+
+                // Krok 1: první číslo + zvířátka
+                boardingRowEl.appendChild(renderAnimalGroup(c1, g1.emoji));
+                var v1 = verbFor(c1, isBoarding);
+                var text1 = v1.charAt(0).toUpperCase() + v1.slice(1) + ' ' + g1.forms[c1 - 1];
+
+                speakStep(text1, function() {
+                    if (boardingOverlayEl.style.display === 'none') return;
+                    // Krok 2: "+" a druhé číslo + zvířátka
+                    var plus = document.createElement('div');
+                    plus.className = 'b-plus';
+                    plus.textContent = '+';
+                    boardingRowEl.appendChild(plus);
+                    boardingRowEl.appendChild(renderAnimalGroup(c2, g2.emoji));
+
+                    var text2 = 'a ' + g2.forms[c2 - 1];
+                    speakStep(text2, function() {
+                        boardingTimer = setTimeout(hideBoardingOverlay, 2500);
+                    });
+                });
+
+                return c1 + c2;
+            }
 
             // ---------- 2. SCÉNA & VYVÁŽENÉ OSVĚTLENÍ (BEZ PŘEPÁLENÉ BÍLÉ) ----------
             var canvas = document.getElementById('game-canvas');
@@ -7279,22 +7454,23 @@ three/build/three.module.js:
                 stations.forEach(function(st) {
                     if (st.cooldown > 0) st.cooldown -= dt;
                     var dist = Math.abs(state.s - st.s);
-                    if (dist < 19 && Math.abs(state.speed) < 1.3 && st.cooldown <= 0) {
+                    if (dist < 19 && Math.abs(state.speed) < 1.3 && !st.boarded && st.cooldown <= 0) {
                         anyBoarding = true;
                         st.boardTimer += dt;
                         statusPill.classList.add('visible');
-                        statusText.textContent = st.name + ' – nástup!';
+                        statusText.textContent = st.name + ' – zastávka!';
                         st.people.forEach(function(p, idx) { p.position.y = 0.95 + Math.abs(Math.sin(now * 0.01 + idx)) * 0.55; });
                         if (st.animals) st.animals.forEach(function(a, idx) { a.position.y = 0.95 + Math.abs(Math.sin(now * 0.012 + idx * 2)) * 0.5; });
                         if (st.boardTimer > 0.9) {
-                            st.boardTimer = 0; st.cooldown = 8.0; st.boarded = true;
-                            state.passengers += 5; scoreEl.textContent = state.passengers;
+                            st.boardTimer = 0; st.boarded = true;
+                            var countAdded = playBoardingSequence(st.name);
+                            state.passengers += countAdded; scoreEl.textContent = state.passengers;
                             spawnConfetti(st.pos); Sound.playStationBell();
                             st.people.forEach(function(p) { p.position.y = 0.95; });
                             if (st.animals) st.animals.forEach(function(a) { a.visible = false; });
-                            Voice.say('Nastupují! Jedna, dva, tři, čtyři, pět! A ovečka s kravičkou taky. Hurá!', '🐑', true);
                         }
                     } else {
+                        if (st.boarded && Math.abs(state.speed) > 4) hideBoardingOverlay();
                         st.boardTimer = 0;
                         if (!st.waved) {
                             st.people.forEach(function(p) { p.position.y = 0.95; });
